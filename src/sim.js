@@ -646,7 +646,7 @@ var STORY = {
   // board knock it down, so the cover in the lot (his and yours) runs out. Running between posts he does not shoot.
   ivan: { map: 'drivethru', boss: 'IVAN', hp: 600, guns: ['rocket'], style: 'camper', cd: 1.7, skill: { turn: 3.6, react: 0.6, err: 0.16, speed: 1.0, dmg: 0.5 },
           // gta (Zach): every so often he runs to his laptop and plays GTA 6 for a few seconds. He does not shoot, and hits do not stop him.
-          gta: { first: 14, every: 15, hold: 4, rush: 1.9, spot: '8', face: 0, line: 'GTA6 is so much better bro' },
+          gta: { first: 14, every: 15, hold: 1.25, rush: 1.9, spot: '8', face: 0, line: 'GTA6 is so much better bro' },
           stations: { stay: 10, rush: 1.9, hold: [0.5, 1.3], blind: 1.2, blindRange: 14, line: 'Dairy Queen?',
                       list: [{ a: '2', b: '3', name: 'pickup window' }, { a: '4', b: '5', name: 'side door' }, { a: '6', b: '7', name: 'menu boards' }] } },
   // chapter 5 (Zach's rewrite). You are Zach. Alex, Dom and Ivan come at you one after another in the basement, and your
