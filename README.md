@@ -1,6 +1,6 @@
 # Friendly Fire
 
-Play: https://zacharyyaldo.github.io/broziza_fps/
+Play: https://zacharyyaldo.github.io/broziza-fps/
 
 This repo holds two things:
 
