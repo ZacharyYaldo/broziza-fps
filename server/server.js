@@ -68,8 +68,8 @@ function freeChar(room, want) {
 function lobbyMsg(room) { return { t: 'lobby', code: room.code, host: room.host, state: room.state, opts: room.opts, players: room.players.map(p => ({ id: p.c.id, ch: p.ch })) }; }
 function tellAll(room, m) { const s = JSON.stringify(m); room.players.forEach(p => p.c.send(s)); }
 function cleanOpts(o, cur) {
-  o = o || {}; cur = cur || { fighters: 5, diff: 'normal', frags: 10 };
-  return { fighters: num(o.fighters, 2, MAX_PLAYERS, cur.fighters) | 0, diff: sim.DIFF[o.diff] ? o.diff : cur.diff, frags: [5, 10, 15, 25].indexOf(o.frags) >= 0 ? o.frags : cur.frags };
+  o = o || {}; cur = cur || { fighters: 5, diff: 'normal', frags: 10, mode: 'dm' };
+  return { fighters: num(o.fighters, 2, MAX_PLAYERS, cur.fighters) | 0, diff: sim.DIFF[o.diff] ? o.diff : cur.diff, frags: [5, 10, 15, 25].indexOf(o.frags) >= 0 ? o.frags : cur.frags, mode: sim.MODES[o.mode] ? o.mode : (cur.mode || 'dm') };
 }
 function leave(c) {
   const room = c.room; if (!room) return; c.room = null;
@@ -86,34 +86,34 @@ function joinLive(room, p) {
   const S = room.S;
   let f = S.fighters.find(g => g.isBot && g.ch === p.ch);
   if (!f) f = S.fighters.filter(g => g.isBot).sort((a, b) => a.frags - b.frags)[0];
-  if (f) { f.isBot = false; f.bot = null; f.input = null; f.ch = p.ch; f.name = ROSTER[p.ch].name; f.frags = 0; f.deaths = 0; f.respawnT = 0; }
+  if (f) { f.isBot = false; f.bot = null; f.input = null; f.ch = p.ch; f.name = ROSTER[p.ch].name; f.frags = 0; f.deaths = 0; f.respawnT = 0; f.level = 0; if (S.bounty === f.id) S.bounty = -1; }
   else if (S.fighters.length < MAX_PLAYERS) { f = sim.makeFighter(S.fighters.length, p.ch, false, ROSTER[p.ch]); S.fighters.push(f); }
   else return false;
   sim.respawn(S, f, false);
   p.fid = f.id; p.inp = { fwd: 0, strafe: 0, ang: f.ang, fire: false, sw: null };
   const who = whoMsg(S);
   room.players.forEach(q => { if (q !== p && q.fid != null) q.c.send(who); });
-  p.c.send({ t: 'start', you: p.fid, map: S.map.key, fighters: who.fighters, pre: Math.max(0, room.pre), opts: { fragLimit: room.opts.frags, difficulty: room.opts.diff, timeLimit: 300 } });
+  p.c.send({ t: 'start', you: p.fid, map: S.map.key, fighters: who.fighters, pre: Math.max(0, room.pre), opts: { fragLimit: S.opts.fragLimit, difficulty: room.opts.diff, timeLimit: 300, mode: S.opts.mode } });
   return true;
 }
 function startMatch(room) {
   const humans = room.players.map(p => p.ch);
   const pool = ROSTER.map((d, i) => i).filter(i => !ROSTER[i].unlock || humans.indexOf(i) >= 0);
   const total = Math.max(room.opts.fighters, humans.length);
-  const S = sim.newMatch({ seed: (Date.now() & 0xffffff) + 17, roster: ROSTER, pool, players: humans, bots: total - humans.length, difficulty: room.opts.diff, fragLimit: room.opts.frags, timeLimit: 300 });
+  const S = sim.newMatch({ seed: (Date.now() & 0xffffff) + 17, roster: ROSTER, pool, players: humans, bots: total - humans.length, difficulty: room.opts.diff, fragLimit: room.opts.frags, timeLimit: 300, mode: room.opts.mode });
   room.S = S; room.state = 'play'; room.pre = 3.2; room.tick = 0; room.last = Date.now(); room.acc = 0; room.evq = [];
   room.players.forEach((p, i) => { p.fid = i; p.inp = { fwd: 0, strafe: 0, ang: S.fighters[i].ang, fire: false, sw: null }; });
   const fighters = S.fighters.map(f => ({ id: f.id, ch: f.ch, bot: f.isBot ? 1 : 0, x: f.x, y: f.y, ang: f.ang }));
-  room.players.forEach(p => p.c.send({ t: 'start', you: p.fid, map: S.map.key, fighters, pre: room.pre, opts: { fragLimit: room.opts.frags, difficulty: room.opts.diff, timeLimit: 300 } }));
+  room.players.forEach(p => p.c.send({ t: 'start', you: p.fid, map: S.map.key, fighters, pre: room.pre, opts: { fragLimit: S.opts.fragLimit, difficulty: room.opts.diff, timeLimit: 300, mode: S.opts.mode } }));
   clearInterval(room.timer); room.timer = setInterval(() => tickRoom(room), 1000 / 60);
 }
 const r3 = v => Math.round(v * 1000) / 1000, r2 = v => Math.round(v * 100) / 100;
 function snapshot(room) {
   const S = room.S;
-  const f = S.fighters.map(g => [r3(g.x), r3(g.y), r3(g.ang), g.hp, g.alive ? 1 : 0, WEAPON_I[g.weapon], g.frags, g.deaths, r2(Math.max(0, g.fireT)), r2(Math.max(0, g.painT)), r2(Math.max(0, g.protectT)), g.moving ? 1 : 0, g.ammo.shells, g.ammo.rockets, (g.has.shotgun ? 1 : 0) | (g.has.rocket ? 2 : 0) | (g.has.smg ? 4 : 0) | (g.has.sniper ? 8 : 0) | (g.has.rail ? 16 : 0), r2(Math.max(0, g.respawnT)), g.killedBy, r2(Math.max(0, g.cd)), g.isBot ? 1 : 0, g.ammo.rounds, g.ammo.slugs, g.ammo.cells, r2(Math.max(0, g.chargeT))]);
+  const f = S.fighters.map(g => [r3(g.x), r3(g.y), r3(g.ang), g.hp, g.alive ? 1 : 0, WEAPON_I[g.weapon], g.frags, g.deaths, r2(Math.max(0, g.fireT)), r2(Math.max(0, g.painT)), r2(Math.max(0, g.protectT)), g.moving ? 1 : 0, g.ammo.shells, g.ammo.rockets, (g.has.shotgun ? 1 : 0) | (g.has.rocket ? 2 : 0) | (g.has.smg ? 4 : 0) | (g.has.sniper ? 8 : 0) | (g.has.rail ? 16 : 0), r2(Math.max(0, g.respawnT)), g.killedBy, r2(Math.max(0, g.cd)), g.isBot ? 1 : 0, g.ammo.rounds, g.ammo.slugs, g.ammo.cells, r2(Math.max(0, g.chargeT)), g.level | 0]);
   const fx = []; for (const e of S.fx) if (!e.sent) { e.sent = true; fx.push([FX_I[e.kind], r2(e.x), r2(e.y), r2(e.z)]); }
   let pk = 0; S.pickups.forEach((p, i) => { if (p.t > 0) pk |= 1 << i; });
-  const m = { t: 'snap', k: room.tick, tl: r2(S.timeLeft), pre: r2(Math.max(0, room.pre)), f, pk, pr: S.projectiles.map(p => [r2(p.x), r2(p.y)]), fx, ev: room.evq, over: S.over ? 1 : 0, win: S.winner };
+  const m = { t: 'snap', k: room.tick, tl: r2(S.timeLeft), pre: r2(Math.max(0, room.pre)), f, pk, pr: S.projectiles.map(p => [r2(p.x), r2(p.y)]), fx, ev: room.evq, over: S.over ? 1 : 0, win: S.winner, b: S.bounty };
   room.evq = [];
   tellAll(room, m);
 }

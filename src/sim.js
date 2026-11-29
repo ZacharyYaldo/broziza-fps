@@ -135,6 +135,13 @@ var GUNBOX = {
   launcher: { w: 'rocket',  n: 4,  back: 30 },
   railgun:  { w: 'rail',    n: 2,  back: 45 }
 };
+var MODES = { dm: 'DEATHMATCH', gun: 'GUN GAME', bounty: 'BOUNTY' };
+// gun game: you carry exactly the gun for your rung of the ladder, with no ammo to worry about
+function setLadder(f) {
+  var w = ORDER[Math.min(f.level, ORDER.length - 1)];
+  f.has = {}; f.has[w] = true; f.weapon = w; f.chargeT = 0; f.burst = 0;
+  f.ammo = { shells: 999, rockets: 999, rounds: 999, slugs: 999, cells: 999 };
+}
 function noAmmo() { return { shells: 0, rockets: 0, rounds: 0, slugs: 0, cells: 0 }; }
 var T = {
   radius: 0.25, hitRadius: 0.28, assistRadius: 0.40, speed: 3.5,
@@ -162,14 +169,17 @@ function newMatch(opts) {
     roster: opts.roster, playerChar: opts.playerChar | 0,
     bots: opts.bots == null ? 5 : opts.bots, difficulty: opts.difficulty || 'normal',
     fragLimit: opts.fragLimit || 10, timeLimit: opts.timeLimit || 240,
-    allBots: !!opts.allBots
+    allBots: !!opts.allBots,
+    mode: MODES[opts.mode] ? opts.mode : 'dm'   // dm = deathmatch, gun = gun game, bounty
   };
+  if (o.mode === 'gun') o.fragLimit = ORDER.length;
   var S = {
     opts: o, rnd: rng(o.seed), map: loadMap(o.map), t: 0, timeLeft: o.timeLimit,
     fighters: [], pickups: [], projectiles: [], fx: [], events: [],
-    over: false, winner: -1
+    over: false, winner: -1, bounty: -1
   };
-  S.pickups = S.map.picks.map(function (p) { return { kind: p.kind, x: p.x, y: p.y, t: 0 }; });
+  // gun game: your gun comes from the ladder, so only the health boxes are live
+  S.pickups = S.map.picks.map(function (p) { return { kind: p.kind, x: p.x, y: p.y, t: o.mode === 'gun' && p.kind !== 'health' ? 1e9 : 0 }; });
   // Player takes their chosen character; bots take the rest of the roster in order.
   // pool = roster indices allowed in this match (locked characters are left out); at most 8 fighters
   // online: opts.players lists the characters of the human players; they take the first seats
@@ -187,7 +197,7 @@ function makeFighter(id, ch, isBot, def) {
   return {
     id: id, ch: ch, name: def.name, style: STYLES[def.style] ? def.style : 'rusher', isBot: isBot,
     x: 0, y: 0, ang: 0, hp: T.maxHp, alive: true, frags: 0, deaths: 0,
-    weapon: 'pistol', has: { pistol: true }, ammo: noAmmo(), burst: 0, offT: 0, chargeT: 0,
+    weapon: 'pistol', has: { pistol: true }, ammo: noAmmo(), burst: 0, offT: 0, chargeT: 0, level: 0,
     cd: 0, respawnT: 0, painT: 0, fireT: 0, protectT: 0, deadT: 0, walk: 0, moving: false,
     lastHitBy: -1, lastHitT: -9, killedBy: -1,
     bot: isBot ? newBot() : null
@@ -214,6 +224,7 @@ function respawn(S, f, first) {
   f.ammo = noAmmo(); f.burst = 0; f.offT = 0; f.chargeT = 0; f.cd = 0.3; f.painT = 0; f.fireT = 0; f.deadT = 0;
   f.protectT = first ? 0 : T.protect; f.lastHitBy = -1; f.killedBy = -1;
   if (f.bot) { f.bot.target = -1; f.bot.path = null; f.bot.goal = null; f.bot.lastSeen = null; f.bot.seeT = 0; }
+  if (S.opts.mode === 'gun') setLadder(f);
   if (!first) S.events.push({ type: 'respawn', id: f.id });
 }
 
@@ -235,25 +246,40 @@ function hurt(S, g, amount, byId, weapon) {
 }
 function kill(S, g, byId, weapon) {
   g.alive = false; g.hp = 0; g.deaths++; g.deadT = 0; g.respawnT = T.respawn; g.killedBy = byId;
-  var k = S.fighters[byId];
-  if (k && k !== g) k.frags++; else g.frags--;
-  S.events.push({ type: 'frag', killer: byId, victim: g.id, weapon: weapon });
+  var k = S.fighters[byId], mode = S.opts.mode, pts = 1, won = false;
+  if (k && k !== g) {
+    if (mode === 'bounty') {
+      // the bounty is worth 3 and passes to whoever collects it; while you hold it your own kills pay 2
+      if (S.bounty === g.id) { pts = 3; S.bounty = k.id; S.events.push({ type: 'bounty', id: k.id, from: g.id }); }
+      else if (S.bounty === k.id) pts = 2;
+      else if (S.bounty < 0) { S.bounty = k.id; S.events.push({ type: 'bounty', id: k.id, from: -1 }); }
+    }
+    k.frags += pts;
+    if (mode === 'gun') { k.level++; if (k.level >= ORDER.length) won = true; else if (k.alive) { setLadder(k); k.cd = Math.max(k.cd, 0.35); } }
+    else if (k.frags >= S.opts.fragLimit) won = true;
+  } else {
+    g.frags--;
+    if (mode === 'bounty' && S.bounty === g.id) { S.bounty = -1; S.events.push({ type: 'bounty', id: -1, from: g.id }); }
+  }
+  S.events.push({ type: 'frag', killer: byId, victim: g.id, weapon: weapon, pts: pts });
   for (var i = 0; i < S.fighters.length; i++) { var b = S.fighters[i].bot; if (b && b.target === g.id) { b.target = -1; b.seeT = 0; } }
-  if (k && k.frags >= S.opts.fragLimit) endMatch(S);
+  if (won) endMatch(S, k.id);
 }
-function endMatch(S) {
+function endMatch(S, winner) {
   if (S.over) return;
   S.over = true;
   var st = standings(S);
-  S.winner = st[0].id;
+  S.winner = winner != null ? winner : st[0].id;
   S.events.push({ type: 'over', winner: S.winner });
 }
 function standings(S) {
-  return S.fighters.slice().sort(function (a, b) { return (b.frags - a.frags) || (a.deaths - b.deaths) || (a.id - b.id); });
+  var gun = S.opts.mode === 'gun';
+  return S.fighters.slice().sort(function (a, b) { return (gun ? (b.level || 0) - (a.level || 0) : 0) || (b.frags - a.frags) || (a.deaths - b.deaths) || (a.id - b.id); });
 }
 
 function fire(S, f) {
   var W = WEAPONS[f.weapon];
+  if (S.opts.mode === 'gun' && W.ammo) f.ammo[W.ammo] = 999;
   if (W.ammo && f.ammo[W.ammo] <= 0) { f.weapon = bestWeapon(f, 99); W = WEAPONS[f.weapon]; if (W.ammo && f.ammo[W.ammo] <= 0) return; }
   f.cd = W.cd; f.fireT = 0.12;
   if (W.ammo) f.ammo[W.ammo]--;
@@ -293,6 +319,7 @@ function fire(S, f) {
 }
 function fireRail(S, f) {
   var W = WEAPONS.rail;
+  if (S.opts.mode === 'gun') f.ammo.cells = 999;
   if (f.ammo.cells <= 0) return;
   f.ammo.cells--; f.cd = W.cd; f.fireT = 0.14;
   S.events.push({ type: 'shot', id: f.id, weapon: 'rail', x: f.x, y: f.y });
@@ -351,6 +378,7 @@ function cycleWeapon(f) {
 }
 function takePickup(S, f, p) {
   var took = false;
+  if (S.opts.mode === 'gun' && p.kind !== 'health') return;
   if (p.kind === 'health') { if (f.hp < T.maxHp) { f.hp = Math.min(T.maxHp, f.hp + 30); took = true; } }
   else if (p.kind === 'shells') { if (f.ammo.shells < 40) { f.ammo.shells = Math.min(40, f.ammo.shells + 8); took = true; } }
   else if (p.kind === 'rockets') { if (f.ammo.rockets < 12) { f.ammo.rockets = Math.min(12, f.ammo.rockets + 3); took = true; } }
@@ -427,7 +455,7 @@ function botThink(S, f, dt) {
 function pickGoal(S, f) {
   var b = f.bot, ST = STYLES[f.style], best = null, bd = 1e9, i, p, d;
   var wantHealth = f.hp < 55;
-  var wantGun = !f.has.shotgun || !f.has.rocket || !f.has.smg || !f.has.sniper || !f.has.rail || f.ammo.shells < 4;
+  var wantGun = S.opts.mode !== 'gun' && (!f.has.shotgun || !f.has.rocket || !f.has.smg || !f.has.sniper || !f.has.rail || f.ammo.shells < 4);
   if (wantHealth || (wantGun && S.rnd() < 0.75)) {
     for (i = 0; i < S.pickups.length; i++) {
       p = S.pickups[i];
@@ -475,7 +503,7 @@ function step(S, dt, input) {
     var vx = (cs * fw - sn * st) * sp, vy = (sn * fw + cs * st) * sp;
     f.moving = len > 0.1;
     if (f.moving) { moveFighter(S.map, f, vx, vy, dt); f.walk += dt * 9 * Math.min(1, len); }
-    if (c.sw && !(f.chargeT > 0)) { var nw = c.sw === 'next' ? cycleWeapon(f) : c.sw; if (nw !== f.weapon && f.has[nw]) { f.weapon = nw; f.cd = Math.max(f.cd, 0.25); f.burst = 0; } }
+    if (c.sw && !(f.chargeT > 0) && S.opts.mode !== 'gun') { var nw = c.sw === 'next' ? cycleWeapon(f) : c.sw; if (nw !== f.weapon && f.has[nw]) { f.weapon = nw; f.cd = Math.max(f.cd, 0.25); f.burst = 0; } }
     if (c.fire) f.offT = 0; else { f.offT += dt; if (f.offT >= 0.25) f.burst = 0; }
     if (f.chargeT > 0) { f.chargeT -= dt; if (f.chargeT <= 0) { f.chargeT = 0; fireRail(S, f); } }
     else if (c.fire && f.cd <= 0) {
@@ -518,6 +546,6 @@ var CTRL0 = { fwd: 0, strafe: 0, turn: 0, fire: false, sw: null };
 FF.sim = {
   rng: rng, clamp: clamp, angDiff: angDiff, MAPS: MAPS, loadMap: loadMap, solid: solid, castRay: castRay, los: los,
   findPath: findPath, WEAPONS: WEAPONS, ORDER: ORDER, T: T, DIFF: DIFF, STYLES: STYLES,
-  newMatch: newMatch, step: step, moveFighter: moveFighter, GUNBOX: GUNBOX, AMMOMAX: AMMOMAX, ORDER: ORDER, newBot: newBot, makeFighter: makeFighter, respawn: respawn, standings: standings, cycleWeapon: cycleWeapon, hurt: hurt, blocked: blocked
+  newMatch: newMatch, step: step, moveFighter: moveFighter, MODES: MODES, GUNBOX: GUNBOX, AMMOMAX: AMMOMAX, ORDER: ORDER, newBot: newBot, makeFighter: makeFighter, respawn: respawn, standings: standings, cycleWeapon: cycleWeapon, hurt: hurt, blocked: blocked
 };
 })(typeof window !== 'undefined' ? window : globalThis);
