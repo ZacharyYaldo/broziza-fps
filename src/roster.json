@@ -50,7 +50,11 @@
    "type": "games",
    "n": 1
   },
-  "taunts": []
+  "taunts": [
+   "BRB, babe is calling",
+   "Gonna grab lunch after this (again)",
+   "GOOD BYE"
+  ]
  },
  {
   "name": "A'LEX",
@@ -59,7 +63,11 @@
    "type": "kills",
    "n": 10
   },
-  "taunts": []
+  "taunts": [
+   "No problem, bro",
+   "What’s the address, bro?",
+   "😃"
+  ]
  },
  {
   "name": "ANDRÉ",
@@ -68,7 +76,11 @@
    "type": "games",
    "n": 5
   },
-  "taunts": []
+  "taunts": [
+   "Did you use Claude to build this?",
+   "Not your keys not your coins",
+   "*takes picture of your grave*"
+  ]
  },
  {
   "name": "IVERSON",
@@ -77,6 +89,10 @@
    "type": "kills",
    "n": 25
   },
-  "taunts": []
+  "taunts": [
+   "GTA6 is so much better bro",
+   "Dairy Queen?",
+   "Ha ha!"
+  ]
  }
 ]
