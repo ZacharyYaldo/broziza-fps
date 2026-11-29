@@ -41,24 +41,91 @@ var MAPS = {
       '#S....#.......h.......#..S#',
       '###########################'
     ]
+  },
+  // story chapter 1. D diner wall, c counter and b booth (low: they stop feet, not bullets or sight),
+  // B where the boss starts, digits are places the boss script walks to (2 his booth, 3 in front of the fridge F).
+  coney: {
+    name: 'CONEY ISLAND',
+    rows: [
+      'DDDDDDDDDDDDDFDDD',
+      'D.G.....B....3..D',
+      'D...............D',
+      'D.ccccccccccccc.D',
+      'D...............D',
+      'D...%.......%...D',
+      'Dbb.....H.....bbD',
+      'D......S......2.D',
+      'Dbb...........bbD',
+      'D...%.......%...D',
+      'Dh.............hD',
+      'DDDDDDDDDDDDDDDDD'
+    ]
+  },
+  // story chapter 2: Dom's place on moving day. W house wall, C stacked boxes (full height, they stop bullets: Zach),
+  // l the laptop on a box (low), marks 2 and 3 are where Alex stands to use each one. Two laptops (Zach).
+  moving: {
+    name: 'MOVING DAY',
+    rows: [
+      'WWWWWWWWWWWWWWWWWWWWW',
+      'Wl2...W...h...W...3lW',
+      'W.....W...B...W.....W',
+      'W..CC.....C.....CC..W',
+      'W.....W..CC...W.....W',
+      'WWW.WWW.......WWW.WWW',
+      'W.....C...G...C.....W',
+      'W.CC.....CC......CC.W',
+      'W........S..........W',
+      'W.h..CC...C...CC..h.W',
+      'WWWWWWWWWWWWWWWWWWWWW'
+    ]
+  },
+  // story chapter 3: Dom's new house. Marks are Andrew's photo spots:
+  // 2 kitchen, 3 living room, 4 bedroom, 5 bathroom, 6 basement. Stacked moving boxes (C) are still in the hall by the front door (O).
+  // Zach: boxes and the washer must stop bullets, so they are full walls here (C, X), not low props.
+  // Walls: K kitchen cabinets, F fridge, V the TV wall, E bedroom wallpaper, A bathroom tile, % bare basement concrete.
+  // Furniture you can shoot over: k kitchen counter, u couch, e bed, n sink, t toilet, y bathtub.
+  house: {
+    name: 'DOM\u2019S NEW HOUSE',
+    rows: [
+      'KKFKKKKWWWVVVWWWEEEEEEE',
+      'Kkk..MW....B...hWh..eeE',
+      'K..2..W....3....W..4..E',
+      'K.....W...uuu...W.....E',
+      'K.....................E',
+      'WWW.WWW...CC....WWW.WWW',
+      'An.h..W.........W.....X',
+      'A.....W....S....W.....X',
+      'A..5..................%',
+      'At..yyW..CC.....W..6..%',
+      'AAAAAAW......CC.W.....%',
+      'W.h...........G.W...h.%',
+      'WWWWWWWWOWWWWWWW%%%%%%%'
+    ]
   }
 };
-var WALLCODE = { '#': 1, '%': 2, 'T': 3, 'C': 4, 'P': 5 };
+var WALLCODE = { '#': 1, '%': 2, 'T': 3, 'C': 4, 'P': 5, 'D': 6, 'F': 7, 'W': 8, 'K': 9, 'A': 10, 'E': 11, 'V': 12, 'O': 13, 'X': 14 };
+var LOW = 16, LOWCODE = { c: 16, b: 17, l: 18, m: 19, k: 20, u: 21, e: 22, n: 23, t: 24, y: 25, w: 26 };
+var LOWKIND = { 16: 'counter', 17: 'booth', 18: 'laptop', 19: 'box', 20: 'kcounter', 21: 'couch', 22: 'bed', 23: 'sink', 24: 'toilet', 25: 'tub', 26: 'washer' };
 var PICKCODE = { h: 'health', a: 'shells', r: 'rockets', G: 'shotgun', R: 'launcher', M: 'smg', N: 'sniper', Z: 'railgun' };
 
 function loadMap(key) {
   var def = MAPS[key], rows = def.rows, h = rows.length, w = rows[0].length;
-  var grid = new Uint8Array(w * h), spawns = [], picks = [];
+  var grid = new Uint8Array(w * h), spawns = [], picks = [], props = [], marks = {}, boss = null;
   for (var y = 0; y < h; y++) {
     if (rows[y].length !== w) throw new Error('map row ' + y + ' is ' + rows[y].length + ' wide, expected ' + w);
     for (var x = 0; x < w; x++) {
       var c = rows[y][x];
       if (WALLCODE[c]) grid[y * w + x] = WALLCODE[c];
+      else if (LOWCODE[c]) { grid[y * w + x] = LOWCODE[c]; props.push({ kind: LOWKIND[LOWCODE[c]], x: x + 0.5, y: y + 0.5 }); }
+      else if (c === 'H') picks.push({ kind: 'health', x: x + 0.5, y: y + 0.5, late: true });   // appears once, when the boss is at half health
+      else if (c === 'B') boss = { x: x + 0.5, y: y + 0.5 };
+      else if (c >= '1' && c <= '9') marks[c] = { x: x + 0.5, y: y + 0.5 };
       else if (c === 'S') spawns.push({ x: x + 0.5, y: y + 0.5 });
       else if (PICKCODE[c]) picks.push({ kind: PICKCODE[c], x: x + 0.5, y: y + 0.5 });
     }
   }
-  return { key: key, name: def.name, w: w, h: h, grid: grid, spawns: spawns, picks: picks };
+  if (boss && !marks['1']) marks['1'] = boss;   // mark 1 is the boss's home unless the map says otherwise
+  return { key: key, name: def.name, w: w, h: h, grid: grid, spawns: spawns, picks: picks, props: props, marks: marks, boss: boss };
 }
 function solid(map, x, y) {
   var ix = x | 0, iy = y | 0;
@@ -77,7 +144,7 @@ function castRay(map, px, py, dx, dy, out) {
   while (!tile && guard++ < 128) {
     if (sx < sy) { sx += ddx; mapX += stepX; side = 0; } else { sy += ddy; mapY += stepY; side = 1; }
     if (mapX < 0 || mapY < 0 || mapX >= map.w || mapY >= map.h) { tile = 1; break; }
-    tile = map.grid[mapY * map.w + mapX];
+    tile = map.grid[mapY * map.w + mapX]; if (tile >= LOW) tile = 0;   // bullets and eyes pass over low things
   }
   var dist = side === 0 ? sx - ddx : sy - ddy;
   if (out) { out.dist = dist; out.side = side; out.tile = tile; out.mapX = mapX; out.mapY = mapY; }
@@ -172,6 +239,8 @@ function newMatch(opts) {
     allBots: !!opts.allBots,
     mode: MODES[opts.mode] ? opts.mode : 'dm'   // dm = deathmatch, gun = gun game, bounty
   };
+  var story = STORY[opts.story] || null;
+  if (story) { o.mode = 'story'; o.story = opts.story; o.map = story.map; o.timeLimit = 1e9; o.difficulty = 'story:' + opts.story; DIFF[o.difficulty] = story.skill || DIFF.normal; }
   if (o.mode === 'gun') o.fragLimit = ORDER.length;
   var S = {
     opts: o, rnd: rng(o.seed), map: loadMap(o.map), t: 0, timeLeft: o.timeLimit,
@@ -179,7 +248,7 @@ function newMatch(opts) {
     over: false, winner: -1, bounty: -1
   };
   // gun game: your gun comes from the ladder, so only the health boxes are live
-  S.pickups = S.map.picks.map(function (p) { return { kind: p.kind, x: p.x, y: p.y, t: o.mode === 'gun' && p.kind !== 'health' ? 1e9 : 0 }; });
+  S.pickups = S.map.picks.map(function (p) { return { kind: p.kind, x: p.x, y: p.y, late: !!p.late, t: p.late || (o.mode === 'gun' && p.kind !== 'health') ? 1e9 : 0 }; });
   // Player takes their chosen character; bots take the rest of the roster in order.
   // pool = roster indices allowed in this match (locked characters are left out); at most 8 fighters
   // online: opts.players lists the characters of the human players; they take the first seats
@@ -190,7 +259,20 @@ function newMatch(opts) {
     var f = makeFighter(k, order[k], o.allBots || k >= humans.length, o.roster[order[k]]);
     S.fighters.push(f);
   }
+  if (story) {
+    // one player against one boss; nobody comes back
+    var bi = 0; for (i = 0; i < o.roster.length; i++) if (o.roster[i].name === story.boss) bi = i;
+    S.fighters = [makeFighter(0, o.playerChar, false, o.roster[o.playerChar]), makeFighter(1, bi, true, o.roster[bi])];
+    var B = S.fighters[1]; B.boss = true; B.style = story.style || B.style;
+    S.script = { room: -1, lastRoom: -1, framing: false, frameT: 0, got: {}, shots: 0, roll: [], trips: 0, plush: false, spotI: -1, searching: false, searchT: 0, found: 0, stamp: 0, state: 'fight', t: story.search ? story.search.first : story.photo ? story.photo.first : story.first || 0, hold: 0, path: null, pathT: 0, awayT: 0, hpStep: 0, snackN: 0, snackT: 0, since: 0, eating: false, paceDir: 1, paceT: 0 };
+  }
   for (var j = 0; j < S.fighters.length; j++) respawn(S, S.fighters[j], true);
+  if (story) {
+    var P0 = S.fighters[0], B1 = S.fighters[1];
+    P0.x = S.map.spawns[0].x; P0.y = S.map.spawns[0].y; B1.x = S.map.boss.x; B1.y = S.map.boss.y;
+    P0.ang = Math.atan2(B1.y - P0.y, B1.x - P0.x); B1.ang = Math.atan2(P0.y - B1.y, P0.x - B1.x);
+    B1.hp = B1.maxHp = story.hp; (story.guns || []).forEach(function (w) { B1.has[w] = true; if (WEAPONS[w].ammo) B1.ammo[WEAPONS[w].ammo] = 9999; });
+  }
   return S;
 }
 function makeFighter(id, ch, isBot, def) {
@@ -247,6 +329,10 @@ function hurt(S, g, amount, byId, weapon) {
 function kill(S, g, byId, weapon) {
   g.alive = false; g.hp = 0; g.deaths++; g.deadT = 0; g.respawnT = T.respawn; g.killedBy = byId;
   var k = S.fighters[byId], mode = S.opts.mode, pts = 1, won = false;
+  if (mode === 'story') {   // the fight ends the moment either one goes down
+    g.respawnT = 1e9; S.events.push({ type: 'frag', killer: byId, victim: g.id, weapon: weapon, pts: 1 });
+    endMatch(S, g.id === 0 ? 1 : 0); return;
+  }
   if (k && k !== g) {
     if (mode === 'bounty') {
       // the bounty is worth 3 and passes to whoever collects it; while you hold it your own kills pay 2
@@ -305,7 +391,8 @@ function fire(S, f) {
       var perp2 = ox * ox + oy * oy - t * t;
       if (perp2 > rr * rr) continue;
       var d = t - Math.sqrt(rr * rr - perp2);
-      if (d < bestD) { bestD = d; hit = g; }
+      // aim help is generous, so also insist on a clear line to the target itself: no hitting someone tucked behind a box or a corner
+      if (d < bestD && los(S.map, f.x, f.y, g.x, g.y)) { bestD = d; hit = g; }
     }
     if (hit) {
       var dmg = (W.dmg[0] + S.rnd() * (W.dmg[1] - W.dmg[0])) * scale;
@@ -330,7 +417,7 @@ function fireRail(S, f) {
     var g = S.fighters[i]; if (g === f || !g.alive) continue;
     var ox = g.x - f.x, oy = g.y - f.y, t = ox * dx + oy * dy; if (t <= 0) continue;
     var perp2 = ox * ox + oy * oy - t * t; if (perp2 > rr * rr) continue;
-    var d = t - Math.sqrt(rr * rr - perp2); if (d < wall) hits.push({ g: g, d: d });
+    var d = t - Math.sqrt(rr * rr - perp2); if (d < wall && los(S.map, f.x, f.y, g.x, g.y)) hits.push({ g: g, d: d });
   }
   hits.sort(function (a, b) { return a.d - b.d; });
   for (i = 0; i < hits.length; i++) {
@@ -378,6 +465,7 @@ function cycleWeapon(f) {
 }
 function takePickup(S, f, p) {
   var took = false;
+  if (f.boss) return;
   if (S.opts.mode === 'gun' && p.kind !== 'health') return;
   if (p.kind === 'health') { if (f.hp < T.maxHp) { f.hp = Math.min(T.maxHp, f.hp + 30); took = true; } }
   else if (p.kind === 'shells') { if (f.ammo.shells < 40) { f.ammo.shells = Math.min(40, f.ammo.shells + 8); took = true; } }
@@ -386,7 +474,7 @@ function takePickup(S, f, p) {
     var B = GUNBOX[p.kind], am = WEAPONS[B.w].ammo;
     if (!f.has[B.w] || f.ammo[am] < AMMOMAX[am]) { var fresh = !f.has[B.w]; f.has[B.w] = true; f.ammo[am] = Math.min(AMMOMAX[am], f.ammo[am] + B.n); if (fresh && !(f.chargeT > 0)) f.weapon = B.w; took = true; }
   }
-  if (took) { p.t = GUNBOX[p.kind] ? GUNBOX[p.kind].back : T.pickupRespawn; S.events.push({ type: 'pickup', id: f.id, kind: p.kind }); }
+  if (took) { p.t = p.once ? 1e9 : GUNBOX[p.kind] ? GUNBOX[p.kind].back : T.pickupRespawn; S.events.push({ type: 'pickup', id: f.id, kind: p.kind }); }
 }
 
 // ---------------------------------------------------------------- bots
@@ -425,6 +513,24 @@ function botThink(S, f, dt) {
     b.strafeT -= dt;
     if (b.strafeT <= 0) { b.strafeT = (0.4 + S.rnd() * 1.0) / Math.max(0.3, ST.strafe); b.strafeDir = S.rnd() < 0.5 ? -1 : 1; if (S.rnd() > ST.strafe) b.strafeDir = 0; }
     c.strafe = b.strafeDir;
+    // He can see you but his feet are not going anywhere (pushing on a corner, strafing or backing into a wall, a box
+    // he can see over): walk the real route toward you for a moment instead of grinding on the obstacle.
+    b.chkT = (b.chkT || 0) + dt;
+    if (b.chkT > 0.3) {
+      if (b.wantMove && Math.hypot(f.x - (b.cx || 0), f.y - (b.cy || 0)) < 0.3 * T.speed * 0.25) { b.detourT = 1.2; b.strafeDir = -b.strafeDir; }
+      b.chkT = 0; b.cx = f.x; b.cy = f.y;
+    }
+    b.wantMove = Math.abs(c.fwd) > 0.3 || c.strafe !== 0;
+    if (b.detourT > 0) {
+      b.detourT -= dt; b.dT = (b.dT || 0) - dt; b.wantMove = false;
+      if (!b.dpath || b.dT <= 0) { b.dpath = findPath(S.map, f.x, f.y, tgt.x, tgt.y); b.dT = 0.3; }
+      var dp = b.dpath;
+      if (dp && dp.length > 1) {
+        while (dp.length > 1 && Math.hypot(dp[0].x - f.x, dp[0].y - f.y) < 0.35) dp.shift();
+        var rl = angDiff(Math.atan2(dp[0].y - f.y, dp[0].x - f.x), f.ang);
+        c.fwd = Math.cos(rl); c.strafe = Math.sin(rl);
+      }
+    } else b.dpath = null;
     return c;
   }
   b.target = -1; b.seeT = 0;
@@ -449,6 +555,161 @@ function botThink(S, f, dt) {
   if (b.stuckT > 0.8) {
     if (Math.hypot(f.x - b.sx, f.y - b.sy) < 0.25) { b.goal = null; b.path = null; c.strafe = S.rnd() < 0.5 ? -1 : 1; }
     b.stuckT = 0; b.sx = f.x; b.sy = f.y;
+  }
+  return c;
+}
+// ---------------------------------------------------------------- story bosses
+// Every boss so far is "fights from a home spot, and now and then walks off to another spot and stops fighting".
+//   home: mark he holds; zone(f): is he inside his home area
+//   spot: mark he walks to; hold: seconds he stays there once he arrives; face: which way he looks while there
+//   every/first: timer trigger (seconds of fighting between trips)   or   hpAt: [0.75, 0.4] health triggers
+//   rush: how much faster he moves on the way to his spot
+var STORY = {
+  dom: { map: 'coney', boss: 'DOM', hp: 700, guns: [], style: 'camper', skill: { turn: 3.8, react: 0.5, err: 0.15, speed: 0.9, dmg: 0.65 },
+         home: '1', zone: function (f) { return f.y < 2.6; }, spot: '2', hold: 3.5, face: 0, first: 6, every: 8, rush: 2.3, line: 'BRB, babe is calling',
+         // snack: at these health marks he walks to the fridge, eats for a moment and gets health back; hits do not stop him.
+         // gap: never within this many seconds of a phone call, before or after
+         pace: [3.5, 13.5],   // he keeps moving side to side behind the counter between these x positions
+         snack: { at: [0.66, 0.33], spot: '3', face: -Math.PI / 2, hold: 1.5, heal: 0.15, gap: 4, line: 'I\u2019m hungry, let me get a quick snack' } },
+  // chapter 2. Alex hunts you through the rooms. Every so often he runs to a laptop and checks listings: each search he
+  // finishes rules out one house, and when none are left to rule out he has the address and you lose. A hit while he is
+  // searching wastes that search, and the next one is at a different laptop.
+  // Every other trip to a laptop is not about the house at all: he checks the Pokemon Sitting Cuties plushy drop.
+  // That one rules nothing out; it is a free opening.
+  alex: { map: 'moving', boss: 'ALEX', hp: 500, guns: [], style: 'sniper', skill: { turn: 3.8, react: 0.55, err: 0.18, speed: 0.9, dmg: 0.5 },
+          search: { spots: ['2', '3'], first: 7, every: 9, time: 5, need: 3, rush: 2.1, line: 'What\u2019s the address, bro?', plush: 4 } },
+  // chapter 3. Andrew is photographing Dom's new house room by room. Every so often he heads for a room he has not got
+  // yet, stops, and frames the shot for 2 s. Shooting him does not stop the picture. If you are standing in his frame when
+  // the shutter goes, you photobomb it: the picture is of you and the room does not count. Five rooms in the album and you lose.
+  andrew: { map: 'house', boss: 'ANDREW', hp: 450, guns: ['shotgun'], style: 'rusher', skill: { turn: 3.4, react: 0.65, err: 0.2, speed: 1.08, dmg: 0.32 },
+            photo: { first: 3, every: 4, after: { bomb: 3 }, frame: 2, rush: 2.0, bombDist: 6, bombAng: 0.5, bombLine: 'Bro. Move.',
+                     rooms: [{ mark: '2', name: 'Kitchen', face: 0.6 }, { mark: '3', name: 'Living room', face: Math.PI / 2 }, { mark: '4', name: 'Bedroom', face: 2.55 },
+                             { mark: '5', name: 'Bathroom', face: 0 }, { mark: '6', name: 'Basement', face: -2.8 }] } }
+};
+function walkTo(S, f, c, goal, dt, turnTo) {
+  var sc = S.script; sc.pathT -= dt;
+  if (!sc.path || sc.pathT <= 0 || sc.goal !== goal) { sc.path = findPath(S.map, f.x, f.y, goal.x, goal.y); sc.pathT = 0.4; sc.goal = goal; }
+  var p = sc.path, wp = goal;
+  if (p) { while (p.length > 1 && Math.hypot(p[0].x - f.x, p[0].y - f.y) < 0.4) p.shift(); wp = p.length > 1 ? (Math.hypot(p[0].x - f.x, p[0].y - f.y) > 0.4 ? p[0] : p[1]) : goal; }
+  var d = Math.hypot(goal.x - f.x, goal.y - f.y); if (d < 0.3) { c.fwd = 0; c.strafe = 0; return true; }
+  // not getting anywhere (clipping a corner at speed): aim for the middle of the tile he is in, then carry on
+  sc.wT = (sc.wT || 0) + dt;
+  if (sc.wT > 0.25) { sc.jam = Math.hypot(f.x - (sc.wx || 0), f.y - (sc.wy || 0)) < 0.12 ? 0.35 : 0; sc.wT = 0; sc.wx = f.x; sc.wy = f.y; }
+  if (sc.jam > 0) { sc.jam -= dt; wp = { x: (f.x | 0) + 0.5, y: (f.y | 0) + 0.5 }; if (Math.hypot(wp.x - f.x, wp.y - f.y) < 0.08) sc.jam = 0; }
+  var wa = Math.atan2(wp.y - f.y, wp.x - f.x), rel = angDiff(wa, f.ang);
+  if (turnTo) c.turn = clamp(rel, -7 * dt, 7 * dt);
+  c.fwd = Math.cos(rel); c.strafe = Math.sin(rel);
+  return false;
+}
+function bossThink(S, f, dt) {
+  var def = STORY[S.opts.story], sc = S.script, M = S.map.marks, c, pl = S.fighters[0];
+  f.rush = 1;
+  if (!sc.dropped && f.hp <= f.maxHp * 0.5) {   // half way: one health pack shows up in the middle of the room, once
+    sc.dropped = true;
+    for (var q = 0; q < S.pickups.length; q++) if (S.pickups[q].late) { S.pickups[q].t = 0; S.pickups[q].once = true; S.events.push({ type: 'drop', x: S.pickups[q].x, y: S.pickups[q].y }); }
+  }
+  if (sc.state === 'snack') {
+    c = CTRL; c.fwd = 0; c.strafe = 0; c.turn = 0; c.fire = false; c.sw = null; f.bot.target = -1; f.bot.seeT = 0;
+    sc.awayT += dt;
+    if (!sc.eating) { if (walkTo(S, f, c, M[def.snack.spot], dt, true) || sc.awayT > 6) { sc.eating = true; sc.snackT = S.t; S.events.push({ type: 'eat', id: f.id }); } return c; }
+    c.turn = clamp(angDiff(def.snack.face, f.ang), -6 * dt, 6 * dt);
+    sc.hold -= dt; f.hp = Math.min(f.maxHp, f.hp + def.snack.heal * f.maxHp * dt / def.snack.hold);
+    if (sc.hold <= 0) { sc.state = 'fight'; sc.since = 0; sc.t = Math.max(sc.t, def.snack.gap); sc.path = null; S.events.push({ type: 'say', id: f.id, text: '', away: 0 }); }
+    return c;
+  }
+  var se = def.search;
+  if (sc.state === 'search') {
+    c = CTRL; c.fwd = 0; c.strafe = 0; c.turn = 0; c.fire = false; c.sw = null; f.bot.target = -1; f.bot.seeT = 0;
+    var spot = M[se.spots[sc.spotI]]; sc.awayT += dt;
+    if (!sc.searching) {
+      f.rush = se.rush || 1;
+      if (walkTo(S, f, c, spot, dt, true) || sc.awayT > 8) { sc.searching = true; sc.stamp = S.t; sc.searchT = 0; S.events.push({ type: 'search', id: f.id, plush: sc.plush ? 1 : 0, n: sc.found + 1 }); }
+      return c;
+    }
+    // at the laptop: look at the screen, nothing else
+    var lap = null, ld = 9; for (var k = 0; k < S.map.props.length; k++) { var pp = S.map.props[k], dd2 = Math.hypot(pp.x - spot.x, pp.y - spot.y); if (pp.kind === 'laptop' && dd2 < ld) { ld = dd2; lap = pp; } }
+    if (lap) c.turn = clamp(angDiff(Math.atan2(lap.y - f.y, lap.x - f.x), f.ang), -7 * dt, 7 * dt);
+    sc.searchT += dt;
+    if (f.lastHitT > sc.stamp) { sc.state = 'fight'; sc.t = se.every; sc.searching = false; sc.path = null; S.events.push({ type: 'found', id: f.id, cut: 1, plush: sc.plush ? 1 : 0, left: se.need - sc.found }); }
+    else if (sc.plush) { if (sc.searchT >= se.plush) { sc.state = 'fight'; sc.t = se.every; sc.searching = false; sc.path = null; S.events.push({ type: 'found', id: f.id, cut: 0, plush: 1, left: se.need - sc.found }); } }
+    else if (sc.searchT >= se.time) {
+      sc.found++; sc.state = 'fight'; sc.t = se.every; sc.searching = false; sc.path = null;
+      S.events.push({ type: 'found', id: f.id, cut: 0, left: se.need - sc.found });
+      if (sc.found >= se.need) { S.reason = 'found'; endMatch(S, f.id); }
+    }
+    return c;
+  }
+  var ph = def.photo;
+  if (sc.state === 'photo') {
+    c = CTRL; c.fwd = 0; c.strafe = 0; c.turn = 0; c.fire = false; c.sw = null; f.bot.target = -1; f.bot.seeT = 0;
+    var room = ph.rooms[sc.room]; sc.awayT += dt;
+    if (!sc.framing) {
+      f.rush = ph.rush || 1;
+      if (walkTo(S, f, c, M[room.mark], dt, true) || sc.awayT > 10) { sc.framing = true; sc.stamp = S.t; sc.frameT = 0; S.events.push({ type: 'frame', id: f.id }); }
+      return c;
+    }
+    c.turn = clamp(angDiff(room.face, f.ang), -8 * dt, 8 * dt);
+    sc.frameT += dt;
+    var res = null;
+    if (sc.frameT >= ph.frame) {   // shooting him does not stop the picture (Zach); only being in it does
+      var dxp = pl.x - f.x, dyp = pl.y - f.y, dp = Math.hypot(dxp, dyp);
+      var inFrame = pl.alive && dp < ph.bombDist && Math.abs(angDiff(Math.atan2(dyp, dxp), f.ang)) < ph.bombAng && los(S.map, f.x, f.y, pl.x, pl.y);
+      if (inFrame) { res = 'bomb'; sc.roll.push({ room: sc.room, bomb: true }); }
+      else { res = 'ok'; sc.got[sc.room] = true; sc.shots++; sc.roll.push({ room: sc.room, bomb: false }); }
+    }
+    if (res) {
+      sc.state = 'fight'; sc.framing = false; sc.path = null; sc.lastRoom = sc.room; sc.t = res === 'ok' ? ph.every : ph.after[res];
+      S.events.push({ type: 'photo', id: f.id, res: res, room: sc.room, name: room.name, n: sc.shots, of: ph.rooms.length });
+      if (res === 'bomb') S.events.push({ type: 'say', id: f.id, text: ph.bombLine });
+      if (sc.shots >= ph.rooms.length) { S.reason = 'album'; endMatch(S, f.id); }
+    }
+    return c;
+  }
+  if (sc.state === 'fight' && !def.home) {   // a boss with no home spot just fights like anyone else
+    c = botThink(S, f, dt);
+    if (ph) {
+      sc.t -= dt;
+      if (sc.t <= 0) {   // off to a room he has not got yet, and not the one he just tried if there is a choice
+        var open = []; for (var r = 0; r < ph.rooms.length; r++) if (!sc.got[r]) open.push(r);
+        var pick = open.filter(function (r2) { return r2 !== sc.lastRoom; }); if (!pick.length) pick = open;
+        sc.room = pick[(S.rnd() * pick.length) | 0]; sc.state = 'photo'; sc.framing = false; sc.awayT = 0; sc.path = null;
+        S.events.push({ type: 'say', id: f.id, text: '', photo: 1 });
+      }
+    }
+    if (se) { sc.t -= dt; if (sc.t <= 0) { sc.spotI = (sc.spotI + 1) % se.spots.length; sc.trips++; sc.plush = !!se.plush && sc.trips % 2 === 0; sc.state = 'search'; sc.searching = false; sc.awayT = 0; sc.path = null; S.events.push({ type: 'say', id: f.id, text: sc.plush ? '' : se.line, search: 1, plush: sc.plush ? 1 : 0 }); } }
+    return c;
+  }
+  if (sc.state === 'fight') {
+    c = botThink(S, f, dt);
+    var seeing = f.bot.target >= 0, inZone = def.zone(f);
+    if (!seeing) {   // nobody in sight: go back behind the counter and watch the room
+      c.fire = false; c.sw = null;
+      if (walkTo(S, f, c, M[def.home], dt, true)) c.turn = clamp(angDiff(Math.atan2(pl.y - f.y, pl.x - f.x), f.ang), -4 * dt, 4 * dt);
+    } else if (!inZone) walkTo(S, f, c, M[def.home], dt, false);   // keep shooting, but get back home
+    if (inZone && def.pace) {   // never stands still back there
+      sc.paceT -= dt;
+      if (f.x < def.pace[0]) sc.paceDir = 1; else if (f.x > def.pace[1]) sc.paceDir = -1;
+      else if (sc.paceT <= 0) { sc.paceDir = S.rnd() < 0.5 ? -1 : 1; }
+      if (sc.paceT <= 0) sc.paceT = 0.8 + S.rnd() * 1.6;
+      var rel = angDiff(sc.paceDir > 0 ? 0 : Math.PI, f.ang);
+      c.fwd = Math.cos(rel) * 0.85; c.strafe = Math.sin(rel) * 0.85;
+    }
+    sc.since += dt;
+    var go = false;
+    if (def.every) { sc.t -= dt; if (sc.t <= 0) go = true; }
+    if (def.hpAt && sc.hpStep < def.hpAt.length && f.hp <= f.maxHp * def.hpAt[sc.hpStep]) { sc.hpStep++; go = true; }
+    var sn = def.snack;
+    if (sn && !go && sc.since >= sn.gap && (!def.every || sc.t >= 1.5) && sc.snackN < sn.at.length && f.hp <= f.maxHp * sn.at[sc.snackN]) { sc.snackN++; sc.state = 'snack'; sc.eating = false; sc.awayT = 0; sc.path = null; sc.hold = sn.hold; sc.snackT = 1e9; S.events.push({ type: 'say', id: f.id, text: sn.line, snack: 1 }); return c; }
+    if (go) { sc.state = 'away'; sc.hold = def.hold; sc.awayT = 0; sc.path = null; S.events.push({ type: 'say', id: f.id, text: def.line, away: 1 }); }
+    return c;
+  }
+  // away: walks to his spot and stands there with his guard down
+  c = CTRL; c.fwd = 0; c.strafe = 0; c.turn = 0; c.fire = false; c.sw = null;
+  f.bot.target = -1; f.bot.seeT = 0; sc.awayT += dt; f.rush = def.rush || 1;
+  if (walkTo(S, f, c, M[def.spot], dt, true) || sc.awayT > 9) {
+    f.rush = 1; c.fwd = 0; c.strafe = 0; c.turn = clamp(angDiff(def.face, f.ang), -6 * dt, 6 * dt);
+    sc.hold -= dt;
+    if (sc.hold <= 0) { sc.state = 'fight'; sc.since = 0; sc.t = def.every || 0; sc.path = null; S.events.push({ type: 'say', id: f.id, text: '', away: 0 }); }
   }
   return c;
 }
@@ -493,12 +754,12 @@ function step(S, dt, input) {
     if (f.protectT > 0) f.protectT -= dt;
     if (f.cd > 0) f.cd -= dt;
     if (!f.alive) { f.deadT += dt; f.respawnT -= dt; if (f.respawnT <= 0) respawn(S, f, false); continue; }
-    var c = f.isBot ? botThink(S, f, dt) : (f.input || input || CTRL0);
+    var c = f.isBot ? (f.boss ? bossThink(S, f, dt) : botThink(S, f, dt)) : (f.input || input || CTRL0);
     f.ang += c.turn || 0;
     if (f.ang > Math.PI) f.ang -= TAU; else if (f.ang < -Math.PI) f.ang += TAU;
     var fw = c.fwd || 0, st = c.strafe || 0, len = Math.hypot(fw, st);
     if (len > 1) { fw /= len; st /= len; }
-    var sp = T.speed * (f.isBot ? DIFF[S.opts.difficulty].speed : 1);
+    var sp = T.speed * (f.isBot ? DIFF[S.opts.difficulty].speed : 1) * (f.rush || 1);
     var cs = Math.cos(f.ang), sn = Math.sin(f.ang);
     var vx = (cs * fw - sn * st) * sp, vy = (sn * fw + cs * st) * sp;
     f.moving = len > 0.1;
@@ -528,7 +789,8 @@ function step(S, dt, input) {
     var pr = S.projectiles[i], steps = 3, sdt = dt / steps, done = false;
     for (var s = 0; s < steps && !done; s++) {
       pr.x += pr.dx * T.rocketSpeed * sdt; pr.y += pr.dy * T.rocketSpeed * sdt; pr.t += sdt;
-      if (solid(S.map, pr.x, pr.y)) { pr.x -= pr.dx * 0.12; pr.y -= pr.dy * 0.12; explode(S, pr, null); done = true; break; }
+      var sv = solid(S.map, pr.x, pr.y);
+      if (sv && sv < LOW) { pr.x -= pr.dx * 0.12; pr.y -= pr.dy * 0.12; explode(S, pr, null); done = true; break; }
       for (var k = 0; k < S.fighters.length; k++) {
         var g = S.fighters[k];
         if (!g.alive || g.id === pr.owner) continue;
@@ -546,6 +808,6 @@ var CTRL0 = { fwd: 0, strafe: 0, turn: 0, fire: false, sw: null };
 FF.sim = {
   rng: rng, clamp: clamp, angDiff: angDiff, MAPS: MAPS, loadMap: loadMap, solid: solid, castRay: castRay, los: los,
   findPath: findPath, WEAPONS: WEAPONS, ORDER: ORDER, T: T, DIFF: DIFF, STYLES: STYLES,
-  newMatch: newMatch, step: step, moveFighter: moveFighter, MODES: MODES, GUNBOX: GUNBOX, AMMOMAX: AMMOMAX, ORDER: ORDER, newBot: newBot, makeFighter: makeFighter, respawn: respawn, standings: standings, cycleWeapon: cycleWeapon, hurt: hurt, blocked: blocked
+  STORY: STORY, newMatch: newMatch, step: step, moveFighter: moveFighter, MODES: MODES, GUNBOX: GUNBOX, AMMOMAX: AMMOMAX, ORDER: ORDER, newBot: newBot, makeFighter: makeFighter, respawn: respawn, standings: standings, cycleWeapon: cycleWeapon, hurt: hurt, blocked: blocked
 };
 })(typeof window !== 'undefined' ? window : globalThis);
