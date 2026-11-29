@@ -18,33 +18,33 @@ function angDiff(a, b) { var d = (a - b) % TAU; if (d > Math.PI) d -= TAU; if (d
 
 // ---------------------------------------------------------------- map
 // # brick  % concrete  T tech  C crate  P poster wall
-// S spawn  h health  a shells  r rockets  G shotgun  R rocket launcher
+// S spawn  h health  a shells  r rockets  G shotgun  R rocket launcher  M smg  N sniper rifle  Z railgun
 var MAPS = {
   warehouse: {
     name: 'THE WAREHOUSE',
     rows: [
       '###########################',
       '#S....#.......h.......#..S#',
-      '#.CC..#..%%%.....%%%..#...#',
+      '#.CC..#..%%%..R..%%%..#...#',
       '#.C......%...S.....%....C.#',
       '#....##..%..G...a..%..##..#',
       '#.a..#.................#.h#',
       '###.##..TT..#P#..TT..##.###',
-      '#.......T.........T.......#',
-      '#.h...S......R......S...a.#',
-      '#.......T.........T.......#',
+      '#..M....T.........T.......#',
+      '#.h...S......Z......S...a.#',
+      '#.......T.........T....M..#',
       '###.##..TT..#P#..TT..##.###',
       '#.h..#.................#.a#',
       '#....##..%..r...G..%..##..#',
       '#.C......%...S.....%....C.#',
-      '#.CC..#..%%%.....%%%..#...#',
+      '#.CC..#..%%%..N..%%%..#...#',
       '#S....#.......h.......#..S#',
       '###########################'
     ]
   }
 };
 var WALLCODE = { '#': 1, '%': 2, 'T': 3, 'C': 4, 'P': 5 };
-var PICKCODE = { h: 'health', a: 'shells', r: 'rockets', G: 'shotgun', R: 'launcher' };
+var PICKCODE = { h: 'health', a: 'shells', r: 'rockets', G: 'shotgun', R: 'launcher', M: 'smg', N: 'sniper', Z: 'railgun' };
 
 function loadMap(key) {
   var def = MAPS[key], rows = def.rows, h = rows.length, w = rows[0].length;
@@ -118,9 +118,24 @@ function findPath(map, sx, sy, gx, gy) {
 var WEAPONS = {
   pistol:  { name: 'PISTOL',  cd: 0.30, dmg: [11, 17], pellets: 1, spread: 0.012, ammo: null },
   shotgun: { name: 'SHOTGUN', cd: 0.85, dmg: [6, 10],  pellets: 7, spread: 0.085, ammo: 'shells' },
-  rocket:  { name: 'ROCKETS', cd: 0.95, proj: true, ammo: 'rockets' }
+  rocket:  { name: 'ROCKETS', cd: 0.95, proj: true, ammo: 'rockets' },
+  // smg: first 3 bullets tight, then the spread widens; resets after 0.25 s off the trigger
+  smg:     { name: 'SMG',     cd: 0.10, dmg: [8, 8],   pellets: 1, spread: 0.008, bloom: 0.013, bloomMax: 0.095, ammo: 'rounds' },
+  sniper:  { name: 'SNIPER',  cd: 1.40, dmg: [75, 75], pellets: 1, spread: 0, ammo: 'slugs' },
+  // rail: one press starts a 0.7 s charge, then it fires by itself: 100 to the first fighter, 75 to each one behind, stops at a wall
+  rail:    { name: 'RAILGUN', cd: 1.80, charge: 0.7, rail: true, dmg: [100, 75], ammo: 'cells' }
 };
-var ORDER = ['pistol', 'shotgun', 'rocket'];
+var ORDER = ['pistol', 'smg', 'shotgun', 'sniper', 'rocket', 'rail'];
+var AMMOMAX = { shells: 40, rockets: 12, rounds: 120, slugs: 12, cells: 4 };
+// weapon boxes: which gun, how much ammo comes with it, and how long the box takes to come back (the rarity)
+var GUNBOX = {
+  smg:      { w: 'smg',     n: 40, back: 16 },
+  shotgun:  { w: 'shotgun', n: 8,  back: 16 },
+  sniper:   { w: 'sniper',  n: 4,  back: 30 },
+  launcher: { w: 'rocket',  n: 4,  back: 30 },
+  railgun:  { w: 'rail',    n: 2,  back: 45 }
+};
+function noAmmo() { return { shells: 0, rockets: 0, rounds: 0, slugs: 0, cells: 0 }; }
 var T = {
   radius: 0.25, hitRadius: 0.28, assistRadius: 0.40, speed: 3.5,
   respawn: 2.8, protect: 1.5, pickupRespawn: 16,
@@ -172,7 +187,7 @@ function makeFighter(id, ch, isBot, def) {
   return {
     id: id, ch: ch, name: def.name, style: STYLES[def.style] ? def.style : 'rusher', isBot: isBot,
     x: 0, y: 0, ang: 0, hp: T.maxHp, alive: true, frags: 0, deaths: 0,
-    weapon: 'pistol', has: { pistol: true }, ammo: { shells: 0, rockets: 0 },
+    weapon: 'pistol', has: { pistol: true }, ammo: noAmmo(), burst: 0, offT: 0, chargeT: 0,
     cd: 0, respawnT: 0, painT: 0, fireT: 0, protectT: 0, deadT: 0, walk: 0, moving: false,
     lastHitBy: -1, lastHitT: -9, killedBy: -1,
     bot: isBot ? newBot() : null
@@ -196,7 +211,7 @@ function respawn(S, f, first) {
   f.x = s.x; f.y = s.y;
   f.ang = Math.atan2(S.map.h / 2 - s.y, S.map.w / 2 - s.x);
   f.hp = T.maxHp; f.alive = true; f.weapon = 'pistol'; f.has = { pistol: true };
-  f.ammo = { shells: 0, rockets: 0 }; f.cd = 0.3; f.painT = 0; f.fireT = 0; f.deadT = 0;
+  f.ammo = noAmmo(); f.burst = 0; f.offT = 0; f.chargeT = 0; f.cd = 0.3; f.painT = 0; f.fireT = 0; f.deadT = 0;
   f.protectT = first ? 0 : T.protect; f.lastHitBy = -1; f.killedBy = -1;
   if (f.bot) { f.bot.target = -1; f.bot.path = null; f.bot.goal = null; f.bot.lastSeen = null; f.bot.seeT = 0; }
   if (!first) S.events.push({ type: 'respawn', id: f.id });
@@ -249,8 +264,10 @@ function fire(S, f) {
     return;
   }
   var res = { dist: 0, side: 0, tile: 0, mapX: 0, mapY: 0 };
+  var spread = W.spread;
+  if (W.bloom) { if (f.burst >= 3) spread = Math.min(W.bloomMax, W.spread + (f.burst - 2) * W.bloom); f.burst++; }
   for (var p = 0; p < W.pellets; p++) {
-    var a = f.ang + (S.rnd() * 2 - 1) * W.spread;
+    var a = f.ang + (S.rnd() * 2 - 1) * spread;
     var dx = Math.cos(a), dy = Math.sin(a);
     var wall = castRay(S.map, f.x, f.y, dx, dy, res), bestD = wall, hit = null;
     var rr = f.isBot ? T.hitRadius : T.assistRadius;
@@ -274,6 +291,31 @@ function fire(S, f) {
     }
   }
 }
+function fireRail(S, f) {
+  var W = WEAPONS.rail;
+  if (f.ammo.cells <= 0) return;
+  f.ammo.cells--; f.cd = W.cd; f.fireT = 0.14;
+  S.events.push({ type: 'shot', id: f.id, weapon: 'rail', x: f.x, y: f.y });
+  var scale = f.isBot ? DIFF[S.opts.difficulty].dmg : 1, dx = Math.cos(f.ang), dy = Math.sin(f.ang);
+  var res = { dist: 0, side: 0, tile: 0, mapX: 0, mapY: 0 }, wall = castRay(S.map, f.x, f.y, dx, dy, res);
+  var rr = f.isBot ? T.hitRadius : T.assistRadius, hits = [], i;
+  for (i = 0; i < S.fighters.length; i++) {
+    var g = S.fighters[i]; if (g === f || !g.alive) continue;
+    var ox = g.x - f.x, oy = g.y - f.y, t = ox * dx + oy * dy; if (t <= 0) continue;
+    var perp2 = ox * ox + oy * oy - t * t; if (perp2 > rr * rr) continue;
+    var d = t - Math.sqrt(rr * rr - perp2); if (d < wall) hits.push({ g: g, d: d });
+  }
+  hits.sort(function (a, b) { return a.d - b.d; });
+  for (i = 0; i < hits.length; i++) {
+    var h = hits[i].g;
+    S.fx.push({ kind: 'blood', x: h.x - dx * 0.2, y: h.y - dy * 0.2, z: 0.5, t: 0, life: 0.3 });
+    if (h.protectT <= 0) S.events.push({ type: 'hit', by: f.id, target: h.id });
+    hurt(S, h, W.dmg[i === 0 ? 0 : 1] * scale, f.id, 'rail');
+    if (S.over) break;
+  }
+  for (var q = 0.7; q < wall - 0.1; q += 0.5) S.fx.push({ kind: 'beam', x: f.x + dx * q, y: f.y + dy * q, z: 0.42, t: 0, life: 0.4 });
+  S.fx.push({ kind: 'puff', x: f.x + dx * (wall - 0.06), y: f.y + dy * (wall - 0.06), z: 0.42, t: 0, life: 0.25 });
+}
 function explode(S, pr, direct) {
   S.fx.push({ kind: 'boom', x: pr.x, y: pr.y, z: 0.5, t: 0, life: 0.45 });
   S.events.push({ type: 'boom', x: pr.x, y: pr.y });
@@ -290,8 +332,13 @@ function explode(S, pr, direct) {
   }
 }
 function bestWeapon(f, dist) {
+  if (f.has.rail && f.ammo.cells > 0 && dist > 4) return 'rail';
+  if (f.has.sniper && f.ammo.slugs > 0 && dist > 6) return 'sniper';
   if (f.has.rocket && f.ammo.rockets > 0 && dist > 2.6) return 'rocket';
+  if (f.has.shotgun && f.ammo.shells > 0 && dist < 4) return 'shotgun';
+  if (f.has.smg && f.ammo.rounds > 0) return 'smg';
   if (f.has.shotgun && f.ammo.shells > 0 && dist < 8) return 'shotgun';
+  if (f.has.sniper && f.ammo.slugs > 0 && dist > 3) return 'sniper';
   return 'pistol';
 }
 function cycleWeapon(f) {
@@ -307,9 +354,11 @@ function takePickup(S, f, p) {
   if (p.kind === 'health') { if (f.hp < T.maxHp) { f.hp = Math.min(T.maxHp, f.hp + 30); took = true; } }
   else if (p.kind === 'shells') { if (f.ammo.shells < 40) { f.ammo.shells = Math.min(40, f.ammo.shells + 8); took = true; } }
   else if (p.kind === 'rockets') { if (f.ammo.rockets < 12) { f.ammo.rockets = Math.min(12, f.ammo.rockets + 3); took = true; } }
-  else if (p.kind === 'shotgun') { if (!f.has.shotgun || f.ammo.shells < 40) { var newS = !f.has.shotgun; f.has.shotgun = true; f.ammo.shells = Math.min(40, f.ammo.shells + 8); if (newS) f.weapon = 'shotgun'; took = true; } }
-  else if (p.kind === 'launcher') { if (!f.has.rocket || f.ammo.rockets < 12) { var newR = !f.has.rocket; f.has.rocket = true; f.ammo.rockets = Math.min(12, f.ammo.rockets + 4); if (newR) f.weapon = 'rocket'; took = true; } }
-  if (took) { p.t = T.pickupRespawn; S.events.push({ type: 'pickup', id: f.id, kind: p.kind }); }
+  else if (GUNBOX[p.kind]) {
+    var B = GUNBOX[p.kind], am = WEAPONS[B.w].ammo;
+    if (!f.has[B.w] || f.ammo[am] < AMMOMAX[am]) { var fresh = !f.has[B.w]; f.has[B.w] = true; f.ammo[am] = Math.min(AMMOMAX[am], f.ammo[am] + B.n); if (fresh && !(f.chargeT > 0)) f.weapon = B.w; took = true; }
+  }
+  if (took) { p.t = GUNBOX[p.kind] ? GUNBOX[p.kind].back : T.pickupRespawn; S.events.push({ type: 'pickup', id: f.id, kind: p.kind }); }
 }
 
 // ---------------------------------------------------------------- bots
@@ -342,7 +391,7 @@ function botThink(S, f, dt) {
     var w = bestWeapon(f, dist);
     if (w !== f.weapon) c.sw = w;
     if (b.seeT > P.react && Math.abs(dd) < 0.14) c.fire = true;
-    var pref = (f.weapon === 'shotgun' ? 2.6 : f.weapon === 'rocket' ? 5.5 : 4.5) + ST.range;
+    var pref = (f.weapon === 'shotgun' ? 2.6 : f.weapon === 'rocket' ? 5.5 : f.weapon === 'sniper' ? 8 : f.weapon === 'rail' ? 7 : 4.5) + ST.range;
     if (pref < 1.6) pref = 1.6;
     if (dist > pref + 0.8) c.fwd = 1; else if (dist < pref - 0.8) c.fwd = -0.8;
     b.strafeT -= dt;
@@ -378,13 +427,13 @@ function botThink(S, f, dt) {
 function pickGoal(S, f) {
   var b = f.bot, ST = STYLES[f.style], best = null, bd = 1e9, i, p, d;
   var wantHealth = f.hp < 55;
-  var wantGun = !f.has.shotgun || !f.has.rocket || f.ammo.shells < 4;
+  var wantGun = !f.has.shotgun || !f.has.rocket || !f.has.smg || !f.has.sniper || !f.has.rail || f.ammo.shells < 4;
   if (wantHealth || (wantGun && S.rnd() < 0.75)) {
     for (i = 0; i < S.pickups.length; i++) {
       p = S.pickups[i];
       if (p.t > 0) continue;
       var useful = wantHealth ? p.kind === 'health'
-        : (p.kind === 'shotgun' && !f.has.shotgun) || (p.kind === 'launcher' && !f.has.rocket) || (p.kind === 'shells' && f.has.shotgun) || (p.kind === 'rockets' && f.has.rocket);
+        : (GUNBOX[p.kind] && !f.has[GUNBOX[p.kind].w]) || (p.kind === 'shells' && f.has.shotgun) || (p.kind === 'rockets' && f.has.rocket);
       if (!useful) continue;
       d = Math.hypot(p.x - f.x, p.y - f.y) + S.rnd() * 3;
       if (d < bd) { bd = d; best = p; }
@@ -394,7 +443,7 @@ function pickGoal(S, f) {
   if (b.lastSeen && S.rnd() < ST.hunt) { var ls = b.lastSeen; b.lastSeen = null; return { x: ls.x, y: ls.y }; }
   // campers hang around weapon spots; everyone else roams
   if (f.style === 'camper' && S.rnd() < 0.6) {
-    var spots = S.pickups.filter(function (q) { return q.kind === 'shotgun' || q.kind === 'launcher'; });
+    var spots = S.pickups.filter(function (q) { return !!GUNBOX[q.kind]; });
     p = spots[(S.rnd() * spots.length) | 0];
     return { x: p.x, y: p.y };
   }
@@ -426,8 +475,15 @@ function step(S, dt, input) {
     var vx = (cs * fw - sn * st) * sp, vy = (sn * fw + cs * st) * sp;
     f.moving = len > 0.1;
     if (f.moving) { moveFighter(S.map, f, vx, vy, dt); f.walk += dt * 9 * Math.min(1, len); }
-    if (c.sw) { var nw = c.sw === 'next' ? cycleWeapon(f) : c.sw; if (nw !== f.weapon && f.has[nw]) { f.weapon = nw; f.cd = Math.max(f.cd, 0.25); } }
-    if (c.fire && f.cd <= 0) fire(S, f);
+    if (c.sw && !(f.chargeT > 0)) { var nw = c.sw === 'next' ? cycleWeapon(f) : c.sw; if (nw !== f.weapon && f.has[nw]) { f.weapon = nw; f.cd = Math.max(f.cd, 0.25); f.burst = 0; } }
+    if (c.fire) f.offT = 0; else { f.offT += dt; if (f.offT >= 0.25) f.burst = 0; }
+    if (f.chargeT > 0) { f.chargeT -= dt; if (f.chargeT <= 0) { f.chargeT = 0; fireRail(S, f); } }
+    else if (c.fire && f.cd <= 0) {
+      if (WEAPONS[f.weapon].rail) {
+        if (f.ammo.cells > 0) { f.chargeT = WEAPONS.rail.charge; S.events.push({ type: 'charge', id: f.id, x: f.x, y: f.y }); }
+        else f.weapon = bestWeapon(f, 99);
+      } else fire(S, f);
+    }
     if (S.over) return;
   }
   // pickups
@@ -462,6 +518,6 @@ var CTRL0 = { fwd: 0, strafe: 0, turn: 0, fire: false, sw: null };
 FF.sim = {
   rng: rng, clamp: clamp, angDiff: angDiff, MAPS: MAPS, loadMap: loadMap, solid: solid, castRay: castRay, los: los,
   findPath: findPath, WEAPONS: WEAPONS, ORDER: ORDER, T: T, DIFF: DIFF, STYLES: STYLES,
-  newMatch: newMatch, step: step, moveFighter: moveFighter, newBot: newBot, makeFighter: makeFighter, respawn: respawn, standings: standings, cycleWeapon: cycleWeapon, hurt: hurt, blocked: blocked
+  newMatch: newMatch, step: step, moveFighter: moveFighter, GUNBOX: GUNBOX, AMMOMAX: AMMOMAX, ORDER: ORDER, newBot: newBot, makeFighter: makeFighter, respawn: respawn, standings: standings, cycleWeapon: cycleWeapon, hurt: hurt, blocked: blocked
 };
 })(typeof window !== 'undefined' ? window : globalThis);

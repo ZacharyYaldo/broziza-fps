@@ -7,7 +7,7 @@ const http = require('http'), crypto = require('crypto'), path = require('path')
 const sim = require(path.join(__dirname, '..', 'src', 'sim.js')).sim;
 const ROSTER = require(path.join(__dirname, '..', 'src', 'roster.json'));
 const PORT = +process.env.PORT || 8787, TICK = 1 / 60, SNAP_EVERY = 3, MAX_ROOMS = 40, MAX_PLAYERS = 8;
-const WEAPON_I = { pistol: 0, shotgun: 1, rocket: 2 }, FX_I = { puff: 0, blood: 1, boom: 2 };
+const WEAPON_I = { pistol: 0, shotgun: 1, rocket: 2, smg: 3, sniper: 4, rail: 5 }, FX_I = { puff: 0, blood: 1, boom: 2, beam: 3 };
 const IDLE_MS = +process.env.IDLE_MS || 120000;   // a connection that says nothing for this long is dropped
 const rooms = new Map(), conns = new Set(); let nextConn = 1;
 
@@ -110,7 +110,7 @@ function startMatch(room) {
 const r3 = v => Math.round(v * 1000) / 1000, r2 = v => Math.round(v * 100) / 100;
 function snapshot(room) {
   const S = room.S;
-  const f = S.fighters.map(g => [r3(g.x), r3(g.y), r3(g.ang), g.hp, g.alive ? 1 : 0, WEAPON_I[g.weapon], g.frags, g.deaths, r2(Math.max(0, g.fireT)), r2(Math.max(0, g.painT)), r2(Math.max(0, g.protectT)), g.moving ? 1 : 0, g.ammo.shells, g.ammo.rockets, (g.has.shotgun ? 1 : 0) | (g.has.rocket ? 2 : 0), r2(Math.max(0, g.respawnT)), g.killedBy, r2(Math.max(0, g.cd)), g.isBot ? 1 : 0]);
+  const f = S.fighters.map(g => [r3(g.x), r3(g.y), r3(g.ang), g.hp, g.alive ? 1 : 0, WEAPON_I[g.weapon], g.frags, g.deaths, r2(Math.max(0, g.fireT)), r2(Math.max(0, g.painT)), r2(Math.max(0, g.protectT)), g.moving ? 1 : 0, g.ammo.shells, g.ammo.rockets, (g.has.shotgun ? 1 : 0) | (g.has.rocket ? 2 : 0) | (g.has.smg ? 4 : 0) | (g.has.sniper ? 8 : 0) | (g.has.rail ? 16 : 0), r2(Math.max(0, g.respawnT)), g.killedBy, r2(Math.max(0, g.cd)), g.isBot ? 1 : 0, g.ammo.rounds, g.ammo.slugs, g.ammo.cells, r2(Math.max(0, g.chargeT))]);
   const fx = []; for (const e of S.fx) if (!e.sent) { e.sent = true; fx.push([FX_I[e.kind], r2(e.x), r2(e.y), r2(e.z)]); }
   let pk = 0; S.pickups.forEach((p, i) => { if (p.t > 0) pk |= 1 << i; });
   const m = { t: 'snap', k: room.tick, tl: r2(S.timeLeft), pre: r2(Math.max(0, room.pre)), f, pk, pr: S.projectiles.map(p => [r2(p.x), r2(p.y)]), fx, ev: room.evq, over: S.over ? 1 : 0, win: S.winner };
