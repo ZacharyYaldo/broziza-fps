@@ -1,4 +1,4 @@
-// Friendly Fire — rules. No DOM in this file, so it runs headless in Node for tests.
+// Broziza FPS — rules. No DOM in this file, so it runs headless in Node for tests.
 (function (root) {
 'use strict';
 var FF = (typeof module !== 'undefined' && module.exports) ? module.exports : (root.FF = root.FF || {});

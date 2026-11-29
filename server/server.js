@@ -1,4 +1,4 @@
-// Friendly Fire match server. Runs the same rules file as the game (src/sim.js) for every room.
+// Broziza FPS match server. Runs the same rules file as the game (src/sim.js) for every room.
 // No dependencies: `node server/server.js`. Listens on $PORT (default 8787).
 //   GET /        -> "ok" plus a count of rooms (also what wakes a sleeping free host)
 //   WS  /ws      -> the game connection (JSON text messages)
@@ -165,12 +165,12 @@ function onMsg(c, m) {
 
 const server = http.createServer((req, res) => {
   res.writeHead(200, { 'Content-Type': 'text/plain', 'Access-Control-Allow-Origin': '*' });
-  res.end('Friendly Fire match server: ok. rooms ' + rooms.size + '\n');
+  res.end('Broziza FPS match server: ok. rooms ' + rooms.size + '\n');
 });
 server.on('upgrade', (req, socket) => {
   const c = wsAccept(req, socket); if (!c) return;
   c.onmsg = m => onMsg(c, m); c.onclose = () => leave(c);
 });
 setInterval(() => { const now = Date.now(); for (const c of Array.from(conns)) if (now - c.seen > IDLE_MS) c.close(); }, Math.min(15000, IDLE_MS / 2)).unref();
-server.listen(PORT, () => console.log('Friendly Fire match server on port ' + PORT));
+server.listen(PORT, () => console.log('Broziza FPS match server on port ' + PORT));
 module.exports = { server, rooms };
