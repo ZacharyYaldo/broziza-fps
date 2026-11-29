@@ -101,9 +101,52 @@ var MAPS = {
       'W.h...........G.W...h.%',
       'WWWWWWWWOWWWWWWW%%%%%%%'
     ]
+  },
+  // story chapter 5: the basement, as it looks in the game on the basement TV. The couch (uuu) faces the TV wall;
+  // mark 2 is the spot behind it where Zach ducks to answer a text. You can shoot over the couch.
+  basement: {
+    name: 'THE BASEMENT',
+    rows: [
+      '%%%%%%%%%VVV%%%%%%%%%',
+      '%h........B......M..%',
+      '%...................%',
+      '%..CC....uuu....CC..%',
+      '%.........2.........%',
+      '%...................%',
+      '%%%%.%%.......%%.%%%%',
+      '%.....%...H...%.....%',
+      '%..G..%.......%..h..%',
+      '%...................%',
+      '%.h..XX...S...CC..a.%',
+      '%...................%',
+      '%%%%%%%%%%%%%%%%%%%%%'
+    ]
+  },
+  // story chapter 4: the drive-thru lot. The building is top left: a pickup window (the ccc counter, shots pass over it)
+  // and a side door on its right. U = menu board: full cover until a rocket goes off next to it, then it is gone.
+  // Marks are Ivan's three posts, each a pair he walks between: 2-3 behind the window, 4-5 through the side door, 6-7 behind the boards.
+  // Mark 8, top right, is where his laptop is: that is where he goes to play GTA 6.
+  drivethru: {
+    name: 'THE DRIVE-THRU',
+    rows: [
+      'DDDDDDDDDDDDD##########',
+      'D....B......D.h.....8l#',
+      'D.2.....3.4...5.......#',
+      'DDDDcccDDDDDD.........#',
+      '#.....................#',
+      '#..U......M....6...7..#',
+      '#......U.......UU.UU..#',
+      '#..U..................#',
+      '#.........UU......H...#',
+      '#..h..U.........U...R.#',
+      '#...........S.......r.#',
+      '#.G..............h....#',
+      '#######################'
+    ]
   }
 };
-var WALLCODE = { '#': 1, '%': 2, 'T': 3, 'C': 4, 'P': 5, 'D': 6, 'F': 7, 'W': 8, 'K': 9, 'A': 10, 'E': 11, 'V': 12, 'O': 13, 'X': 14 };
+var WALLCODE = { '#': 1, '%': 2, 'T': 3, 'C': 4, 'P': 5, 'D': 6, 'F': 7, 'W': 8, 'K': 9, 'A': 10, 'E': 11, 'V': 12, 'O': 13, 'X': 14, 'U': 15 };
+var BOARD = 15;   // menu board: the one wall a rocket can knock down
 var LOW = 16, LOWCODE = { c: 16, b: 17, l: 18, m: 19, k: 20, u: 21, e: 22, n: 23, t: 24, y: 25, w: 26 };
 var LOWKIND = { 16: 'counter', 17: 'booth', 18: 'laptop', 19: 'box', 20: 'kcounter', 21: 'couch', 22: 'bed', 23: 'sink', 24: 'toilet', 25: 'tub', 26: 'washer' };
 var PICKCODE = { h: 'health', a: 'shells', r: 'rockets', G: 'shotgun', R: 'launcher', M: 'smg', N: 'sniper', Z: 'railgun' };
@@ -213,7 +256,7 @@ function noAmmo() { return { shells: 0, rockets: 0, rounds: 0, slugs: 0, cells: 
 var T = {
   radius: 0.25, hitRadius: 0.28, assistRadius: 0.40, speed: 3.5,
   respawn: 2.8, protect: 1.5, pickupRespawn: 16,
-  rocketSpeed: 9.5, rocketDirect: 85, rocketSplash: 70, rocketRadius: 1.7,
+  rocketSpeed: 9.5, rocketDirect: 85, rocketSplash: 70, rocketRadius: 1.7, boardBreak: 1.0,
   maxHp: 100
 };
 var DIFF = {
@@ -240,6 +283,7 @@ function newMatch(opts) {
     mode: MODES[opts.mode] ? opts.mode : 'dm'   // dm = deathmatch, gun = gun game, bounty
   };
   var story = STORY[opts.story] || null;
+  if (story && story.gauntlet) { var g0 = story.gauntlet[0]; story = { map: story.map, boss: g0.boss, hp: g0.hp, guns: g0.guns, style: g0.style, skill: g0.skill, gauntlet: story.gauntlet }; }
   if (story) { o.mode = 'story'; o.story = opts.story; o.map = story.map; o.timeLimit = 1e9; o.difficulty = 'story:' + opts.story; DIFF[o.difficulty] = story.skill || DIFF.normal; }
   if (o.mode === 'gun') o.fragLimit = ORDER.length;
   var S = {
@@ -264,7 +308,7 @@ function newMatch(opts) {
     var bi = 0; for (i = 0; i < o.roster.length; i++) if (o.roster[i].name === story.boss) bi = i;
     S.fighters = [makeFighter(0, o.playerChar, false, o.roster[o.playerChar]), makeFighter(1, bi, true, o.roster[bi])];
     var B = S.fighters[1]; B.boss = true; B.style = story.style || B.style;
-    S.script = { room: -1, lastRoom: -1, framing: false, frameT: 0, got: {}, shots: 0, roll: [], trips: 0, plush: false, spotI: -1, searching: false, searchT: 0, found: 0, stamp: 0, state: 'fight', t: story.search ? story.search.first : story.photo ? story.photo.first : story.first || 0, hold: 0, path: null, pathT: 0, awayT: 0, hpStep: 0, snackN: 0, snackT: 0, since: 0, eating: false, paceDir: 1, paceT: 0 };
+    S.script = { room: -1, lastRoom: -1, framing: false, frameT: 0, got: {}, shots: 0, roll: [], trips: 0, plush: false, spotI: -1, searching: false, searchT: 0, found: 0, stamp: 0, state: 'fight', t: story.search ? story.search.first : story.photo ? story.photo.first : story.stations ? story.stations.stay : story.first || 0, station: 0, leg: 0, peekT: 0, stage: 0, texted: false, nextT: 0, hold: 0, path: null, pathT: 0, awayT: 0, hpStep: 0, snackN: 0, snackT: 0, since: 0, eating: false, paceDir: 1, paceT: 0 };
   }
   for (var j = 0; j < S.fighters.length; j++) respawn(S, S.fighters[j], true);
   if (story) {
@@ -331,6 +375,8 @@ function kill(S, g, byId, weapon) {
   var k = S.fighters[byId], mode = S.opts.mode, pts = 1, won = false;
   if (mode === 'story') {   // the fight ends the moment either one goes down
     g.respawnT = 1e9; S.events.push({ type: 'frag', killer: byId, victim: g.id, weapon: weapon, pts: 1 });
+    var gdef = STORY[S.opts.story];
+    if (g.id === 1 && gdef.gauntlet && S.script.stage < gdef.gauntlet.length - 1) { S.script.nextT = gdef.gap || 1.5; return; }   // more of them to come
     endMatch(S, g.id === 0 ? 1 : 0); return;
   }
   if (k && k !== g) {
@@ -368,6 +414,7 @@ function fire(S, f) {
   if (S.opts.mode === 'gun' && W.ammo) f.ammo[W.ammo] = 999;
   if (W.ammo && f.ammo[W.ammo] <= 0) { f.weapon = bestWeapon(f, 99); W = WEAPONS[f.weapon]; if (W.ammo && f.ammo[W.ammo] <= 0) return; }
   f.cd = W.cd; f.fireT = 0.12;
+  if (f.boss && STORY[S.opts.story] && STORY[S.opts.story].cd) f.cd = STORY[S.opts.story].cd;   // a boss can be given a slower trigger
   if (W.ammo) f.ammo[W.ammo]--;
   S.events.push({ type: 'shot', id: f.id, weapon: f.weapon, x: f.x, y: f.y });
   var scale = f.isBot ? DIFF[S.opts.difficulty].dmg : 1;
@@ -433,6 +480,15 @@ function fireRail(S, f) {
 function explode(S, pr, direct) {
   S.fx.push({ kind: 'boom', x: pr.x, y: pr.y, z: 0.5, t: 0, life: 0.45 });
   S.events.push({ type: 'boom', x: pr.x, y: pr.y });
+  // menu boards next to the blast come down, whoever fired
+  var bx0 = (pr.x - 1) | 0, by0 = (pr.y - 1) | 0;
+  for (var by = by0; by <= by0 + 2; by++) for (var bx = bx0; bx <= bx0 + 2; bx++) {
+    if (bx < 0 || by < 0 || bx >= S.map.w || by >= S.map.h || S.map.grid[by * S.map.w + bx] !== BOARD) continue;
+    if (Math.hypot(bx + 0.5 - pr.x, by + 0.5 - pr.y) > T.boardBreak) continue;
+    S.map.grid[by * S.map.w + bx] = 0; S.broken = (S.broken || 0) + 1;
+    S.fx.push({ kind: 'boom', x: bx + 0.5, y: by + 0.5, z: 0.5, t: 0, life: 0.35 });
+    S.events.push({ type: 'break', x: bx + 0.5, y: by + 0.5, by: pr.owner });
+  }
   for (var i = 0; i < S.fighters.length; i++) {
     var g = S.fighters[i];
     if (!g.alive) continue;
@@ -584,8 +640,38 @@ var STORY = {
   andrew: { map: 'house', boss: 'ANDREW', hp: 450, guns: ['shotgun'], style: 'rusher', skill: { turn: 3.4, react: 0.65, err: 0.2, speed: 1.08, dmg: 0.32 },
             photo: { first: 3, every: 4, after: { bomb: 3 }, frame: 2, rush: 2.0, bombDist: 6, bombAng: 0.5, bombLine: 'Bro. Move.',
                      rooms: [{ mark: '2', name: 'Kitchen', face: 0.6 }, { mark: '3', name: 'Living room', face: Math.PI / 2 }, { mark: '4', name: 'Bedroom', face: 2.55 },
-                             { mark: '5', name: 'Bathroom', face: 0 }, { mark: '6', name: 'Basement', face: -2.8 }] } }
+                             { mark: '5', name: 'Bathroom', face: 0 }, { mark: '6', name: 'Basement', face: -2.8 }] } },
+  // chapter 4. Ivan has rockets and nothing else. He works three posts in turn: the pickup window, the side door and the
+  // menu boards. At a post he walks back and forth between cover and a firing spot. Rockets that land next to a menu
+  // board knock it down, so the cover in the lot (his and yours) runs out. Running between posts he does not shoot.
+  ivan: { map: 'drivethru', boss: 'IVAN', hp: 600, guns: ['rocket'], style: 'camper', cd: 1.7, skill: { turn: 3.6, react: 0.6, err: 0.16, speed: 1.0, dmg: 0.5 },
+          // gta (Zach): every so often he runs to his laptop and plays GTA 6 for a few seconds. He does not shoot, and hits do not stop him.
+          gta: { first: 14, every: 15, hold: 4, rush: 1.9, spot: '8', face: 0, line: 'GTA6 is so much better bro' },
+          stations: { stay: 10, rush: 1.9, hold: [0.5, 1.3], blind: 1.2, blindRange: 14, line: 'Dairy Queen?',
+                      list: [{ a: '2', b: '3', name: 'pickup window' }, { a: '4', b: '5', name: 'side door' }, { a: '6', b: '7', name: 'menu boards' }] } },
+  // chapter 5 (Zach's rewrite). You are Zach. Alex, Dom and Ivan come at you one after another in the basement, and your
+  // health carries over. Half way through each fight that friend's text arrives: the client stops the game, shows it and
+  // Zach's reply, then carries on. Words are Zach's.
+  zach: { map: 'basement', reply: 'I\u2019m good bro.', gap: 2.3,
+          gauntlet: [
+            { boss: 'ALEX', hp: 220, guns: [], style: 'sniper', skill: { turn: 3.8, react: 0.55, err: 0.18, speed: 0.95, dmg: 0.45 },
+              text: 'Bro, my cousin\u2019s friend saw you in the picture from Dom\u2019s. She asked if you were single. Want me to give her your number?' },
+            { boss: 'DOM', hp: 260, guns: ['shotgun'], style: 'rusher', skill: { turn: 3.8, react: 0.55, err: 0.17, speed: 1.1, dmg: 0.3 },
+              text: 'Babe\u2019s friend is upstairs. Come grab a plate, I\u2019ll introduce you.' },
+            { boss: 'IVAN', hp: 300, guns: ['rocket', 'smg'], style: 'wildcard', skill: { turn: 3.8, react: 0.55, err: 0.16, speed: 1.4, dmg: 0.3 },
+              text: 'That girl I told you about is coming to Dairy Queen at 8. You in?' }] }
 };
+// the next one in a chapter where several come one after another: he walks in at whichever end of the room is further from you
+function nextBoss(S) {
+  var def = STORY[S.opts.story], sc = S.script, g = def.gauntlet[++sc.stage], o = S.opts, pl = S.fighters[0], bi = 0, i;
+  for (i = 0; i < o.roster.length; i++) if (o.roster[i].name === g.boss) bi = i;
+  var B = makeFighter(1, bi, true, o.roster[bi]); S.fighters[1] = B; respawn(S, B, true);
+  var a = S.map.boss, b = S.map.spawns[0], at = Math.hypot(a.x - pl.x, a.y - pl.y) >= Math.hypot(b.x - pl.x, b.y - pl.y) ? a : b;
+  B.x = at.x; B.y = at.y; B.ang = Math.atan2(pl.y - B.y, pl.x - B.x); B.boss = true; B.style = g.style || B.style; B.protectT = 1;
+  B.hp = B.maxHp = g.hp; (g.guns || []).forEach(function (w) { B.has[w] = true; if (WEAPONS[w].ammo) B.ammo[WEAPONS[w].ammo] = 9999; });
+  DIFF[o.difficulty] = g.skill || DIFF.normal; sc.texted = false; sc.state = 'fight'; sc.path = null; sc.dropped = false;
+  S.events.push({ type: 'next', id: 1, n: sc.stage + 1, of: def.gauntlet.length, name: B.name });
+}
 function walkTo(S, f, c, goal, dt, turnTo) {
   var sc = S.script; sc.pathT -= dt;
   if (!sc.path || sc.pathT <= 0 || sc.goal !== goal) { sc.path = findPath(S.map, f.x, f.y, goal.x, goal.y); sc.pathT = 0.4; sc.goal = goal; }
@@ -661,6 +747,61 @@ function bossThink(S, f, dt) {
       S.events.push({ type: 'photo', id: f.id, res: res, room: sc.room, name: room.name, n: sc.shots, of: ph.rooms.length });
       if (res === 'bomb') S.events.push({ type: 'say', id: f.id, text: ph.bombLine });
       if (sc.shots >= ph.rooms.length) { S.reason = 'album'; endMatch(S, f.id); }
+    }
+    return c;
+  }
+  var gl = def.gauntlet;
+  if (gl && !sc.texted && f.hp <= f.maxHp * 0.5) {   // half way through each of them, his text lands on your phone
+    sc.texted = true; S.events.push({ type: 'text', id: f.id, from: gl[sc.stage | 0].boss, text: gl[sc.stage | 0].text, reply: def.reply, n: (sc.stage | 0) + 1 });
+  }
+  var stn = def.stations;
+  if (stn) {
+    var cur = stn.list[sc.station | 0], gt = def.gta;
+    if (gt && sc.state === 'gta') {   // GTA 6 break: to the laptop, play, then back to whichever post he was on
+      c = CTRL; c.fwd = 0; c.strafe = 0; c.turn = 0; c.fire = false; c.sw = null; f.bot.target = -1; f.bot.seeT = 0; sc.awayT += dt;
+      if (!sc.gaming) {
+        f.rush = gt.rush || 1;
+        if (walkTo(S, f, c, M[gt.spot], dt, true) || sc.awayT > 10) { sc.gaming = true; sc.hold = gt.hold; S.events.push({ type: 'gta', id: f.id }); }
+        return c;
+      }
+      c.turn = clamp(angDiff(gt.face, f.ang), -6 * dt, 6 * dt); sc.hold -= dt;
+      if (sc.hold <= 0) { sc.gaming = false; sc.state = 'move'; sc.awayT = 0; sc.path = null; sc.gtaT = gt.every; S.events.push({ type: 'say', id: f.id, text: '', away: 0 }); }
+      return c;
+    }
+    if (gt && sc.state === 'fight') {
+      if (sc.gtaT == null) sc.gtaT = gt.first;
+      sc.gtaT -= dt;
+      if (sc.gtaT <= 0) {
+        sc.state = 'gta'; sc.gaming = false; sc.awayT = 0; sc.path = null; sc.t = Math.max(sc.t, 3);   // and a few seconds back at his post afterwards before he rotates
+        S.events.push({ type: 'say', id: f.id, text: gt.line, gta: 1 });
+        c = CTRL; c.fwd = 0; c.strafe = 0; c.turn = 0; c.fire = false; c.sw = null; return c;
+      }
+    }
+    if (sc.state === 'move') {   // running to his next post: not shooting, and out in the open
+      c = CTRL; c.fwd = 0; c.strafe = 0; c.turn = 0; c.fire = false; c.sw = null; f.bot.target = -1; f.bot.seeT = 0;
+      sc.awayT += dt; f.rush = stn.rush || 1;
+      if (walkTo(S, f, c, M[cur.a], dt, true) || sc.awayT > 10) { sc.state = 'fight'; sc.t = stn.stay; sc.leg = 1; sc.peekT = 0; sc.path = null; S.events.push({ type: 'say', id: f.id, text: '', away: 0 }); }
+      return c;
+    }
+    c = botThink(S, f, dt);   // aiming and the trigger are his own; where he stands is the post's
+    if (f.weapon !== 'rocket') { c.fire = false; c.sw = 'rocket'; } else c.sw = null;   // rockets only, even up close
+    // can't see you because a menu board is in the way (yours or his own): after a moment he shoots the board
+    var bdx = pl.x - f.x, bdy = pl.y - f.y, bd = Math.hypot(bdx, bdy), hid = false;
+    if (f.bot.target < 0 && pl.alive && bd < stn.blindRange) {
+      var rr2 = { dist: 0, side: 0, tile: 0, mapX: 0, mapY: 0 };
+      if (castRay(S.map, f.x, f.y, bdx / bd, bdy / bd, rr2) < bd && rr2.tile === BOARD) hid = true;
+    }
+    sc.blindT = hid ? (sc.blindT || 0) + dt : 0;
+    if (hid && sc.blindT > stn.blind) {
+      var ba = angDiff(Math.atan2(bdy, bdx), f.ang); c.turn = clamp(ba, -5 * dt, 5 * dt);
+      if (Math.abs(ba) < 0.06 && f.weapon === 'rocket') c.fire = true;
+    }
+    if (sc.peekT > 0) { sc.peekT -= dt; c.fwd = 0; c.strafe = 0; }
+    else if (walkTo(S, f, c, M[sc.leg ? cur.b : cur.a], dt, false)) { sc.leg = sc.leg ? 0 : 1; sc.peekT = stn.hold[0] + S.rnd() * (stn.hold[1] - stn.hold[0]); }
+    sc.t -= dt;
+    if (sc.t <= 0) {
+      sc.station = ((sc.station | 0) + 1) % stn.list.length; sc.state = 'move'; sc.awayT = 0; sc.path = null;
+      S.events.push({ type: 'say', id: f.id, text: stn.line, move: 1, name: stn.list[sc.station].name });
     }
     return c;
   }
@@ -746,6 +887,7 @@ function step(S, dt, input) {
   if (S.over) return;
   S.t += dt; S.timeLeft -= dt;
   var i, f;
+  if (S.script && S.script.nextT > 0) { S.script.nextT -= dt; if (S.script.nextT <= 0) nextBoss(S); }
   for (i = 0; i < S.fighters.length; i++) {
     f = S.fighters[i];
     if (f.painT > 0) f.painT -= dt;
@@ -754,6 +896,8 @@ function step(S, dt, input) {
     if (f.cd > 0) f.cd -= dt;
     if (!f.alive) { f.deadT += dt; f.respawnT -= dt; if (f.respawnT <= 0) respawn(S, f, false); continue; }
     var c = f.isBot ? (f.boss ? bossThink(S, f, dt) : botThink(S, f, dt)) : (f.input || input || CTRL0);
+    // S.freeze (a text is on screen): nobody shoots, bots stand where they are, the player can still move and look
+    if (S.freeze) c = f.isBot ? CTRL0 : { fwd: c.fwd, strafe: c.strafe, turn: c.turn, fire: false, sw: null };
     f.ang += c.turn || 0;
     if (f.ang > Math.PI) f.ang -= TAU; else if (f.ang < -Math.PI) f.ang += TAU;
     var fw = c.fwd || 0, st = c.strafe || 0, len = Math.hypot(fw, st);
