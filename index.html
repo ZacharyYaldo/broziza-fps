@@ -1491,6 +1491,10 @@ function btn(label, x, y, w, h, fn, o) {
 }
 var scratch = null;
 function head(ch, cx, cy, h, o) {
+  if (!isUnlocked(ch)) {
+    T('?', cx, cy, h * 0.85, '#8a90a0', 'center');
+    return;
+  }
   o = o || {};
   var src = (o.grey ? A.iconsGrey : A.icons)[ch], w = h * src.width / src.height;
   if (o.ring) {
@@ -1729,7 +1733,7 @@ function pick() {
   for (var i = 0; i < n; i++) (function (i) {
     var x = ox + (i % cols) * (cw + 1.5), y = oy + ((i / cols) | 0) * (ch + 1.5), sel = save.char === i, open = isUnlocked(i);
     box(gx(x), gy(y), gu(cw), gu(ch), sel ? 'rgba(90,70,10,0.95)' : open ? 'rgba(26,28,36,0.95)' : 'rgba(14,15,19,0.95)', sel ? '#ffd23f' : open ? '#5a5f6e' : '#33363f');
-    head(i, gx(x + cw / 2), gy(y + ch * 0.4), gu(ch * 0.58), { grey: !open });
+    head(i, gx(x + cw / 2), gy(y + ch * 0.4), gu(ch * 0.58));
     T(open ? ROSTER[i].name : '???', gx(x + cw / 2), gy(y + ch * 0.8), gu(Math.min(cw * 0.17, 3.2)), open ? '#fff' : '#8a90a0', 'center');
     if (open) {
       T(ROSTER[i].style.toUpperCase(), gx(x + cw / 2), gy(y + ch * 0.92), gu(Math.min(cw * 0.11, 2)), nameCol(i), 'center');
