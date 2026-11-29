@@ -572,12 +572,12 @@ var STORY = {
          pace: [3.5, 13.5],   // he keeps moving side to side behind the counter between these x positions
          snack: { at: [0.66, 0.33], spot: '3', face: -Math.PI / 2, hold: 1.5, heal: 0.15, gap: 4, line: 'I\u2019m hungry, let me get a quick snack' } },
   // chapter 2. Alex hunts you through the rooms. Every so often he runs to a laptop and checks listings: each search he
-  // finishes rules out one house, and when none are left to rule out he has the address and you lose. A hit while he is
-  // searching wastes that search, and the next one is at a different laptop.
-  // Every other trip to a laptop is not about the house at all: he checks the Pokemon Sitting Cuties plushy drop.
+  // finishes rules out one house, and when none are left to rule out he has the address and you lose. Shooting him while
+  // he looks hurts him but does not stop him: the only way out is to drop him before the third listing.
+  // Once, on the trip right after his first listing, he checks the Pokemon Sitting Cuties plushy drop instead.
   // That one rules nothing out; it is a free opening.
   alex: { map: 'moving', boss: 'ALEX', hp: 500, guns: [], style: 'sniper', skill: { turn: 3.8, react: 0.55, err: 0.18, speed: 0.9, dmg: 0.5 },
-          search: { spots: ['2', '3'], first: 7, every: 9, time: 5, need: 3, rush: 2.1, line: 'What\u2019s the address, bro?', plush: 4 } },
+          search: { spots: ['2', '3'], first: 4, every: 7, time: 5, need: 3, rush: 2.1, line: 'What\u2019s the address, bro?', plush: 4 } },
   // chapter 3. Andrew is photographing Dom's new house room by room. Every so often he heads for a room he has not got
   // yet, stops, and frames the shot for 2 s. Shooting him does not stop the picture. If you are standing in his frame when
   // the shutter goes, you photobomb it: the picture is of you and the room does not count. Five rooms in the album and you lose.
@@ -630,8 +630,7 @@ function bossThink(S, f, dt) {
     var lap = null, ld = 9; for (var k = 0; k < S.map.props.length; k++) { var pp = S.map.props[k], dd2 = Math.hypot(pp.x - spot.x, pp.y - spot.y); if (pp.kind === 'laptop' && dd2 < ld) { ld = dd2; lap = pp; } }
     if (lap) c.turn = clamp(angDiff(Math.atan2(lap.y - f.y, lap.x - f.x), f.ang), -7 * dt, 7 * dt);
     sc.searchT += dt;
-    if (f.lastHitT > sc.stamp) { sc.state = 'fight'; sc.t = se.every; sc.searching = false; sc.path = null; S.events.push({ type: 'found', id: f.id, cut: 1, plush: sc.plush ? 1 : 0, left: se.need - sc.found }); }
-    else if (sc.plush) { if (sc.searchT >= se.plush) { sc.state = 'fight'; sc.t = se.every; sc.searching = false; sc.path = null; S.events.push({ type: 'found', id: f.id, cut: 0, plush: 1, left: se.need - sc.found }); } }
+    if (sc.plush) { if (sc.searchT >= se.plush) { sc.state = 'fight'; sc.t = se.every; sc.searching = false; sc.path = null; S.events.push({ type: 'found', id: f.id, cut: 0, plush: 1, left: se.need - sc.found }); } }
     else if (sc.searchT >= se.time) {
       sc.found++; sc.state = 'fight'; sc.t = se.every; sc.searching = false; sc.path = null;
       S.events.push({ type: 'found', id: f.id, cut: 0, left: se.need - sc.found });
@@ -676,7 +675,7 @@ function bossThink(S, f, dt) {
         S.events.push({ type: 'say', id: f.id, text: '', photo: 1 });
       }
     }
-    if (se) { sc.t -= dt; if (sc.t <= 0) { sc.spotI = (sc.spotI + 1) % se.spots.length; sc.trips++; sc.plush = !!se.plush && sc.trips % 2 === 0; sc.state = 'search'; sc.searching = false; sc.awayT = 0; sc.path = null; S.events.push({ type: 'say', id: f.id, text: sc.plush ? '' : se.line, search: 1, plush: sc.plush ? 1 : 0 }); } }
+    if (se) { sc.t -= dt; if (sc.t <= 0) { sc.spotI = (sc.spotI + 1) % se.spots.length; sc.trips++; sc.plush = !!se.plush && sc.found === 1 && !sc.plushDone; if (sc.plush) sc.plushDone = true; sc.state = 'search'; sc.searching = false; sc.awayT = 0; sc.path = null; S.events.push({ type: 'say', id: f.id, text: sc.plush ? '' : se.line, search: 1, plush: sc.plush ? 1 : 0 }); } }
     return c;
   }
   if (sc.state === 'fight') {
