@@ -462,6 +462,6 @@ var CTRL0 = { fwd: 0, strafe: 0, turn: 0, fire: false, sw: null };
 FF.sim = {
   rng: rng, clamp: clamp, angDiff: angDiff, MAPS: MAPS, loadMap: loadMap, solid: solid, castRay: castRay, los: los,
   findPath: findPath, WEAPONS: WEAPONS, ORDER: ORDER, T: T, DIFF: DIFF, STYLES: STYLES,
-  newMatch: newMatch, step: step, moveFighter: moveFighter, newBot: newBot, standings: standings, cycleWeapon: cycleWeapon, hurt: hurt, blocked: blocked
+  newMatch: newMatch, step: step, moveFighter: moveFighter, newBot: newBot, makeFighter: makeFighter, respawn: respawn, standings: standings, cycleWeapon: cycleWeapon, hurt: hurt, blocked: blocked
 };
 })(typeof window !== 'undefined' ? window : globalThis);

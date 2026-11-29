@@ -8,7 +8,8 @@ const sim = require(path.join(__dirname, '..', 'src', 'sim.js')).sim;
 const ROSTER = require(path.join(__dirname, '..', 'src', 'roster.json'));
 const PORT = +process.env.PORT || 8787, TICK = 1 / 60, SNAP_EVERY = 3, MAX_ROOMS = 40, MAX_PLAYERS = 8;
 const WEAPON_I = { pistol: 0, shotgun: 1, rocket: 2 }, FX_I = { puff: 0, blood: 1, boom: 2 };
-const rooms = new Map(); let nextConn = 1;
+const IDLE_MS = +process.env.IDLE_MS || 120000;   // a connection that says nothing for this long is dropped
+const rooms = new Map(), conns = new Set(); let nextConn = 1;
 
 // ---------------------------------------------------------------- tiny WebSocket layer
 function wsAccept(req, socket) {
@@ -17,7 +18,8 @@ function wsAccept(req, socket) {
   const acc = crypto.createHash('sha1').update(key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
   socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ' + acc + '\r\n\r\n');
   socket.setNoDelay(true);
-  const c = { id: nextConn++, socket, open: true, buf: Buffer.alloc(0), frag: [], onmsg: null, onclose: null, room: null };
+  const c = { id: nextConn++, socket, open: true, buf: Buffer.alloc(0), frag: [], onmsg: null, onclose: null, room: null, seen: Date.now() };
+  conns.add(c);
   function frame(op, payload) {
     if (!c.open) return;
     const n = payload.length; let h;
@@ -27,9 +29,9 @@ function wsAccept(req, socket) {
     try { socket.write(Buffer.concat([h, payload])); } catch (e) {}
   }
   c.send = obj => frame(1, Buffer.from(typeof obj === 'string' ? obj : JSON.stringify(obj)));
-  c.close = () => { if (!c.open) return; frame(8, Buffer.alloc(0)); c.open = false; try { socket.end(); } catch (e) {} if (c.onclose) c.onclose(); };
+  c.close = () => { if (!c.open) return; frame(8, Buffer.alloc(0)); c.open = false; conns.delete(c); try { socket.end(); } catch (e) {} if (c.onclose) c.onclose(); };
   socket.on('data', d => {
-    c.buf = Buffer.concat([c.buf, d]);
+    c.seen = Date.now(); c.buf = Buffer.concat([c.buf, d]);
     if (c.buf.length > 1 << 16) return c.close();
     for (;;) {
       if (c.buf.length < 2) return;
@@ -48,7 +50,7 @@ function wsAccept(req, socket) {
       if (b0 & 128) { const text = Buffer.concat(c.frag).toString(); c.frag = []; let m = null; try { m = JSON.parse(text); } catch (e) {} if (m && c.onmsg) { try { c.onmsg(m); } catch (e) { console.error('msg error', e); } } }
     }
   });
-  const gone = () => { if (!c.open) return; c.open = false; if (c.onclose) c.onclose(); };
+  const gone = () => { if (!c.open) return; c.open = false; conns.delete(c); if (c.onclose) c.onclose(); };
   socket.on('close', gone); socket.on('error', gone);
   return c;
 }
@@ -77,6 +79,22 @@ function leave(c) {
   if (!room.players.length) { clearInterval(room.timer); rooms.delete(room.code); return; }
   if (room.host === c.id) room.host = room.players[0].c.id;
   tellAll(room, lobbyMsg(room));
+}
+function whoMsg(S) { return { t: 'who', fighters: S.fighters.map(f => ({ id: f.id, ch: f.ch, bot: f.isBot ? 1 : 0, x: f.x, y: f.y, ang: f.ang })) }; }
+// someone walks into a match that is already running: they take over a bot's seat, or get a new one if there is room
+function joinLive(room, p) {
+  const S = room.S;
+  let f = S.fighters.find(g => g.isBot && g.ch === p.ch);
+  if (!f) f = S.fighters.filter(g => g.isBot).sort((a, b) => a.frags - b.frags)[0];
+  if (f) { f.isBot = false; f.bot = null; f.input = null; f.ch = p.ch; f.name = ROSTER[p.ch].name; f.frags = 0; f.deaths = 0; f.respawnT = 0; }
+  else if (S.fighters.length < MAX_PLAYERS) { f = sim.makeFighter(S.fighters.length, p.ch, false, ROSTER[p.ch]); S.fighters.push(f); }
+  else return false;
+  sim.respawn(S, f, false);
+  p.fid = f.id; p.inp = { fwd: 0, strafe: 0, ang: f.ang, fire: false, sw: null };
+  const who = whoMsg(S);
+  room.players.forEach(q => { if (q !== p && q.fid != null) q.c.send(who); });
+  p.c.send({ t: 'start', you: p.fid, map: S.map.key, fighters: who.fighters, pre: Math.max(0, room.pre), opts: { fragLimit: room.opts.frags, difficulty: room.opts.diff, timeLimit: 300 } });
+  return true;
 }
 function startMatch(room) {
   const humans = room.players.map(p => p.ch);
@@ -136,9 +154,9 @@ function onMsg(c, m) {
     const r = rooms.get(String(m.code || ''));
     if (!r) return c.send({ t: 'err', msg: 'No room with that code.' });
     if (r.players.length >= MAX_PLAYERS) return c.send({ t: 'err', msg: 'That room is full.' });
-    if (r.state !== 'lobby') return c.send({ t: 'err', msg: 'That match already started. Join when it ends.' });
-    r.players.push({ c, ch: freeChar(r, m.ch), fid: null }); c.room = r;
+    const p = { c, ch: freeChar(r, m.ch), fid: null }; r.players.push(p); c.room = r;
     c.send({ t: 'you', id: c.id }); tellAll(r, lobbyMsg(r));
+    if (r.state === 'play' && r.S && !r.S.over) joinLive(r, p);   // otherwise they wait in the lobby for the next match
   } else if (m.t === 'opts') { if (room && room.host === c.id && room.state === 'lobby') { room.opts = cleanOpts(m.opts, room.opts); tellAll(room, lobbyMsg(room)); } }
   else if (m.t === 'start') { if (room && room.host === c.id && room.state === 'lobby') startMatch(room); }
   else if (m.t === 'leave') leave(c);
@@ -153,5 +171,6 @@ server.on('upgrade', (req, socket) => {
   const c = wsAccept(req, socket); if (!c) return;
   c.onmsg = m => onMsg(c, m); c.onclose = () => leave(c);
 });
+setInterval(() => { const now = Date.now(); for (const c of Array.from(conns)) if (now - c.seen > IDLE_MS) c.close(); }, Math.min(15000, IDLE_MS / 2)).unref();
 server.listen(PORT, () => console.log('Friendly Fire match server on port ' + PORT));
 module.exports = { server, rooms };
