@@ -1,0 +1,78 @@
+[
+ {
+  "name": "ZACH",
+  "style": "rusher",
+  "taunts": [
+   "I’m good bro",
+   "This guy is NOT the fucking man"
+  ]
+ },
+ {
+  "name": "ANDREW",
+  "style": "camper",
+  "taunts": [
+   "Did you use Claude to build this?",
+   "Not your keys not your coins"
+  ]
+ },
+ {
+  "name": "ALEX",
+  "style": "sniper",
+  "taunts": [
+   "No problem, bro",
+   "What’s the address, bro?"
+  ]
+ },
+ {
+  "name": "DOM",
+  "style": "wildcard",
+  "taunts": [
+   "BRB, babe is calling",
+   "Gonna grab lunch after this (again)"
+  ]
+ },
+ {
+  "name": "IVAN",
+  "style": "rusher",
+  "taunts": [
+   "GTA6 is so much better bro",
+   "Dairy Queen?"
+  ]
+ },
+ {
+  "name": "DEMETRIUS",
+  "style": "rusher",
+  "unlock": {
+   "type": "games",
+   "n": 1
+  },
+  "taunts": []
+ },
+ {
+  "name": "A'LEX",
+  "style": "sniper",
+  "unlock": {
+   "type": "kills",
+   "n": 10
+  },
+  "taunts": []
+ },
+ {
+  "name": "ANDRE",
+  "style": "camper",
+  "unlock": {
+   "type": "games",
+   "n": 5
+  },
+  "taunts": []
+ },
+ {
+  "name": "IVERSON",
+  "style": "wildcard",
+  "unlock": {
+   "type": "kills",
+   "n": 25
+  },
+  "taunts": []
+ }
+]
