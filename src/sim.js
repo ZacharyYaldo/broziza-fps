@@ -654,11 +654,11 @@ var STORY = {
   // Zach's reply, then carries on. Words are Zach's.
   zach: { map: 'basement', reply: 'I\u2019m good bro.', gap: 2.3,
           gauntlet: [
-            { boss: 'ALEX', hp: 220, guns: [], style: 'sniper', skill: { turn: 3.8, react: 0.55, err: 0.18, speed: 0.95, dmg: 0.45 },
+            { boss: 'ALEX', hp: 242, guns: [], style: 'sniper', skill: { turn: 3.8, react: 0.55, err: 0.18, speed: 0.95, dmg: 0.45 },
               text: 'Bro, my cousin\u2019s friend saw you in the picture from Dom\u2019s. She asked if you were single. Want me to give her your number?' },
-            { boss: 'DOM', hp: 260, guns: ['shotgun'], style: 'rusher', skill: { turn: 3.8, react: 0.55, err: 0.17, speed: 1.1, dmg: 0.3 },
+            { boss: 'DOM', hp: 286, guns: ['shotgun'], style: 'rusher', skill: { turn: 3.8, react: 0.55, err: 0.17, speed: 1.1, dmg: 0.3 },
               text: 'Babe\u2019s friend is upstairs. Come grab a plate, I\u2019ll introduce you.' },
-            { boss: 'IVAN', hp: 300, guns: ['rocket', 'smg'], style: 'wildcard', skill: { turn: 3.8, react: 0.55, err: 0.16, speed: 1.4, dmg: 0.3 },
+            { boss: 'IVAN', hp: 330, guns: ['rocket', 'smg'], style: 'wildcard', skill: { turn: 3.8, react: 0.55, err: 0.16, speed: 1.4, dmg: 0.3 },
               text: 'That girl I told you about is coming to Dairy Queen at 8. You in?' }] }
 };
 // the next one in a chapter where several come one after another: he walks in at whichever end of the room is further from you
