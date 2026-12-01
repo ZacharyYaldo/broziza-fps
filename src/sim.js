@@ -52,7 +52,7 @@ var MAPS = {
       'D...............D',
       'D.ccccccccccccc.D',
       'D...............D',
-      'D...%.......%...D',
+      'D...%...4...%...D',
       'Dbb.....H.....bbD',
       'D......S......2.D',
       'Dbb...........bbD',
@@ -69,9 +69,9 @@ var MAPS = {
       'WWWWWWWWWWWWWWWWWWWWW',
       'Wl2...W...h...W...3lW',
       'W.....W...B...W.....W',
-      'W..CC.....C.....CC..W',
+      'Wh.CC.....C.....CC.hW',
       'W.....W..CC...W.....W',
-      'WWW.WWW.......WWW.WWW',
+      'WWW.WWW...4...WWW.WWW',
       'W.....C...G...C.....W',
       'W.CC.....CC......CC.W',
       'W........S..........W',
@@ -93,10 +93,10 @@ var MAPS = {
       'K.....W...uuu...W.....E',
       'K.....................E',
       'WWW.WWW...CC....WWW.WWW',
-      'An.h..W.........W.....X',
+      'An.h..W....7....W.....X',
       'A.....W....S....W.....X',
       'A..5..................%',
-      'At..yyW..CC.....W..6..%',
+      'At..yyW..CC.....W..6.M%',
       'AAAAAAW......CC.W.....%',
       'W.h...........G.W...h.%',
       'WWWWWWWWOWWWWWWW%%%%%%%'
@@ -126,6 +126,7 @@ var MAPS = {
   // and a side door on its right. U = menu board: full cover until a rocket goes off next to it, then it is gone.
   // Marks are Ivan's three posts, each a pair he walks between: 2-3 behind the window, 4-5 through the side door, 6-7 behind the boards.
   // Mark 8, top right, is where his laptop is: that is where he goes to play GTA 6.
+  // Mark 9 is out front, just below the side door: where he stands between parts while the crowd comes out.
   drivethru: {
     name: 'THE DRIVE-THRU',
     rows: [
@@ -134,7 +135,7 @@ var MAPS = {
       'D.2.....3.4...5.......#',
       'DDDDcccDDDDDD.........#',
       '#.....................#',
-      '#..U......M....6...7..#',
+      '#..U......M..9.6...7..#',
       '#......U.......UU.UU..#',
       '#..U..................#',
       '#.........UU......H...#',
@@ -229,6 +230,10 @@ var WEAPONS = {
   pistol:  { name: 'PISTOL',  cd: 0.30, dmg: [11, 17], pellets: 1, spread: 0.012, ammo: null },
   shotgun: { name: 'SHOTGUN', cd: 0.85, dmg: [6, 10],  pellets: 7, spread: 0.085, ammo: 'shells' },
   rocket:  { name: 'ROCKETS', cd: 0.95, proj: true, ammo: 'rockets' },
+  // baby: story only (chapter 4, part 2). Two thrown at once, one from each hand. They bonk, land and sit there crying.
+  baby:    { name: 'BABIES',  cd: 1.2, proj: 'baby', ammo: null },
+  // bouquet: story only (chapter 5, part 2). One thrown at a time; it hurts if it hits you and bursts into rice either way.
+  bouquet: { name: 'BOUQUETS', cd: 2.2, proj: 'bouquet', ammo: null },
   // smg: first 3 bullets tight, then the spread widens; resets after 0.25 s off the trigger
   smg:     { name: 'SMG',     cd: 0.10, dmg: [8, 8],   pellets: 1, spread: 0.008, bloom: 0.013, bloomMax: 0.095, ammo: 'rounds' },
   sniper:  { name: 'SNIPER',  cd: 1.40, dmg: [75, 75], pellets: 1, spread: 0, ammo: 'slugs' },
@@ -255,8 +260,8 @@ function setLadder(f) {
 function noAmmo() { return { shells: 0, rockets: 0, rounds: 0, slugs: 0, cells: 0 }; }
 var T = {
   radius: 0.25, hitRadius: 0.28, assistRadius: 0.40, speed: 3.5,
-  respawn: 2.8, protect: 1.5, pickupRespawn: 16,
-  rocketSpeed: 9.5, rocketDirect: 85, rocketSplash: 70, rocketRadius: 1.7, boardBreak: 1.0,
+  respawn: 2.8, protect: 1.5, pickupRespawn: 16, storyHealth: 13, storySniper: 85,
+  babySpeed: 8, babyHit: 30, babyLife: 4, bouquetSpeed: 8.05, bouquetHit: 10, rocketSpeed: 9.5, rocketDirect: 85, rocketSplash: 70, rocketRadius: 1.7, boardBreak: 1.0,
   maxHp: 100
 };
 var DIFF = {
@@ -365,9 +370,17 @@ function blocked(map, x, y, r) {
 
 function hurt(S, g, amount, byId, weapon) {
   if (!g.alive || g.protectT > 0 || S.over) return;
+  if (g.invuln) return;   // a boss between parts
   amount = Math.max(1, Math.round(amount));
   g.hp -= amount; g.painT = 0.25; g.lastHitBy = byId; g.lastHitT = S.t;
   S.events.push({ type: 'hurt', id: g.id, by: byId, amount: amount });
+  var p2 = g.boss && g.hp <= 0 && S.script && !S.script.p2 && STORY[S.opts.story] && STORY[S.opts.story].phase2;
+  if (p2) {   // not dead yet: off to the food
+    var sc = S.script; g.hp = 1; g.invuln = true; sc.p2 = 'feast'; sc.state = 'feast'; sc.eating = false; sc.awayT = 0; sc.path = null; sc.searching = false;
+    var fm = S.map.marks[p2.spot]; sc.food = { kind: p2.prop || p2.kind || 'food', x: fm.x, y: fm.y, s: p2.propSize || 1, cam: p2.cam, stand: !!p2.stand }; if (p2.prop !== false) S.map.props.push(sc.food); sc.feastAt = null; sc.feastRush = 0;
+    S.events.push({ type: 'feast', id: g.id, kind: p2.kind }); S.events.push({ type: 'say', id: g.id, text: '', away: 0 });
+    return;
+  }
   if (g.hp <= 0) kill(S, g, byId, weapon);
 }
 function kill(S, g, byId, weapon) {
@@ -377,6 +390,8 @@ function kill(S, g, byId, weapon) {
     g.respawnT = 1e9; S.events.push({ type: 'frag', killer: byId, victim: g.id, weapon: weapon, pts: 1 });
     var gdef = STORY[S.opts.story];
     if (g.id === 1 && gdef.gauntlet && S.script.stage < gdef.gauntlet.length - 1) { S.script.nextT = gdef.gap || 1.5; return; }   // more of them to come
+    if (g.id > 0 && S.script.wed === 'run') { g.respawnT = gdef.wedding.down; S.events.push({ type: 'down', id: g.id, t: gdef.wedding.down }); return; }   // nobody dies at a wedding: he is back up in a few seconds
+    if (g.id === 1 && gdef.wedding && !S.script.wed) { S.script.wed = 'wait'; S.script.wedT = gdef.gap || 1.5; return; }   // part 2
     endMatch(S, g.id === 0 ? 1 : 0); return;
   }
   if (k && k !== g) {
@@ -414,11 +429,20 @@ function fire(S, f) {
   if (S.opts.mode === 'gun' && W.ammo) f.ammo[W.ammo] = 999;
   if (W.ammo && f.ammo[W.ammo] <= 0) { f.weapon = bestWeapon(f, 99); W = WEAPONS[f.weapon]; if (W.ammo && f.ammo[W.ammo] <= 0) return; }
   f.cd = W.cd; f.fireT = 0.12;
-  if (f.boss && STORY[S.opts.story] && STORY[S.opts.story].cd) f.cd = STORY[S.opts.story].cd;   // a boss can be given a slower trigger
+  if (f.boss && STORY[S.opts.story]) {   // a boss can be given his own trigger speed, and another for part 2
+    var cdd = STORY[S.opts.story], cd2 = S.script && S.script.p2 === 'giant' && cdd.phase2 && cdd.phase2.def.cd;
+    if (cd2 || cdd.cd) f.cd = cd2 || cdd.cd;
+  }
   if (W.ammo) f.ammo[W.ammo]--;
   S.events.push({ type: 'shot', id: f.id, weapon: f.weapon, x: f.x, y: f.y });
   var scale = f.isBot ? DIFF[S.opts.difficulty].dmg : 1;
+  var bdef = f.boss && STORY[S.opts.story], blastPer = bdef && bdef.blast && W.pellets > 1 ? (bdef.blast[0] + Math.floor(S.rnd() * (bdef.blast[1] - bdef.blast[0] + 1))) / W.pellets : 0;   // a whole number from the range, shared out if (blastPer) f.carry = 0;
   if (W.proj) {
+    if (W.proj === 'bouquet') { S.projectiles.push({ kind: 'bouquet', owner: f.id, x: f.x + Math.cos(f.ang) * 0.3, y: f.y + Math.sin(f.ang) * 0.3, dx: Math.cos(f.ang), dy: Math.sin(f.ang), t: 0, scale: scale }); return; }
+    if (W.proj === 'baby') {   // one from each hand, side by side
+      for (var hnd = -1; hnd <= 1; hnd += 2) S.projectiles.push({ kind: 'baby', owner: f.id, x: f.x + Math.cos(f.ang) * 0.3 - Math.sin(f.ang) * 0.2 * hnd, y: f.y + Math.sin(f.ang) * 0.3 + Math.cos(f.ang) * 0.2 * hnd, dx: Math.cos(f.ang), dy: Math.sin(f.ang), t: 0, scale: scale });
+      return;
+    }
     S.projectiles.push({ owner: f.id, x: f.x + Math.cos(f.ang) * 0.3, y: f.y + Math.sin(f.ang) * 0.3, dx: Math.cos(f.ang), dy: Math.sin(f.ang), t: 0, scale: scale });
     return;
   }
@@ -429,10 +453,11 @@ function fire(S, f) {
     var a = f.ang + (S.rnd() * 2 - 1) * spread;
     var dx = Math.cos(a), dy = Math.sin(a);
     var wall = castRay(S.map, f.x, f.y, dx, dy, res), bestD = wall, hit = null;
-    var rr = f.isBot ? T.hitRadius : T.assistRadius;
+    var rr0 = f.isBot ? T.hitRadius : T.assistRadius, rr;
     for (var i = 0; i < S.fighters.length; i++) {
       var g = S.fighters[i];
       if (g === f || !g.alive) continue;
+      rr = rr0 * (g.size || 1);   // a giant is a bigger target
       var ox = g.x - f.x, oy = g.y - f.y, t = ox * dx + oy * dy;
       if (t <= 0) continue;
       var perp2 = ox * ox + oy * oy - t * t;
@@ -443,6 +468,10 @@ function fire(S, f) {
     }
     if (hit) {
       var dmg = (W.dmg[0] + S.rnd() * (W.dmg[1] - W.dmg[0])) * scale;
+      if (f.weapon === 'sniper' && S.opts.mode === 'story' && !f.isBot) dmg = T.storySniper;   /* the player's sniper hits harder in story fights only */
+      // a boss with a set blast: every pellet carries an equal share of this shot's total, fractions carried over, so a
+      // full blast adds up to exactly what was rolled
+      if (blastPer) { f.carry = (f.carry || 0) + blastPer; dmg = Math.floor(f.carry + 1e-9); f.carry -= dmg; if (dmg < 1) { S.events.push({ type: 'hit', by: f.id, target: hit.id }); continue; } }
       S.fx.push({ kind: 'blood', x: hit.x - dx * 0.2, y: hit.y - dy * 0.2, z: 0.45 + S.rnd() * 0.25, t: 0, life: 0.3 });
       if (hit.protectT <= 0) S.events.push({ type: 'hit', by: f.id, target: hit.id });
       hurt(S, hit, dmg, f.id, f.weapon);
@@ -502,6 +531,8 @@ function explode(S, pr, direct) {
   }
 }
 function bestWeapon(f, dist) {
+  if (f.has.baby) return 'baby';
+  if (f.has.bouquet) return 'bouquet';
   if (f.has.rail && f.ammo.cells > 0 && dist > 4) return 'rail';
   if (f.has.sniper && f.ammo.slugs > 0 && dist > 6) return 'sniper';
   if (f.has.rocket && f.ammo.rockets > 0 && dist > 2.6) return 'rocket';
@@ -528,9 +559,10 @@ function takePickup(S, f, p) {
   else if (p.kind === 'rockets') { if (f.ammo.rockets < 12) { f.ammo.rockets = Math.min(12, f.ammo.rockets + 3); took = true; } }
   else if (GUNBOX[p.kind]) {
     var B = GUNBOX[p.kind], am = WEAPONS[B.w].ammo;
-    if (!f.has[B.w] || f.ammo[am] < AMMOMAX[am]) { var fresh = !f.has[B.w]; f.has[B.w] = true; f.ammo[am] = Math.min(AMMOMAX[am], f.ammo[am] + B.n); if (fresh && !(f.chargeT > 0)) f.weapon = B.w; took = true; }
+    if (!f.has[B.w] || f.ammo[am] < AMMOMAX[am]) { var fresh = !f.has[B.w] || f.ammo[am] <= 0; /* fresh: new to you, or you had run it dry (Zach: swap to it then too) */ f.has[B.w] = true; f.ammo[am] = Math.min(AMMOMAX[am], f.ammo[am] + B.n); if (fresh && !(f.chargeT > 0)) f.weapon = B.w; took = true; }
   }
-  if (took) { p.t = p.once ? 1e9 : GUNBOX[p.kind] ? GUNBOX[p.kind].back : T.pickupRespawn; S.events.push({ type: 'pickup', id: f.id, kind: p.kind }); }
+  // story fights are long and one-sided: health comes back quicker there (Zach)
+  if (took) { p.t = p.once ? 1e9 : GUNBOX[p.kind] ? GUNBOX[p.kind].back : p.kind === 'health' && S.opts.mode === 'story' ? T.storyHealth : T.pickupRespawn; S.events.push({ type: 'pickup', id: f.id, kind: p.kind }); }
 }
 
 // ---------------------------------------------------------------- bots
@@ -546,6 +578,7 @@ function botThink(S, f, dt) {
   for (i = 0; i < S.fighters.length; i++) {
     var g = S.fighters[i];
     if (g === f || !g.alive || g === tgt) continue;
+    if (S.script && S.script.wed && g.id !== 0) continue;   // the wedding party only has eyes for the groom
     var d = Math.hypot(g.x - f.x, g.y - f.y);
     if (d > 15) continue;
     var grudge = (g.id === f.lastHitBy && S.t - f.lastHitT < 3) ? 3 : 0;
@@ -563,7 +596,7 @@ function botThink(S, f, dt) {
     var w = bestWeapon(f, dist);
     if (w !== f.weapon) c.sw = w;
     if (b.seeT > P.react && Math.abs(dd) < 0.14) c.fire = true;
-    var pref = (f.weapon === 'shotgun' ? 2.6 : f.weapon === 'rocket' ? 5.5 : f.weapon === 'sniper' ? 8 : f.weapon === 'rail' ? 7 : 4.5) + ST.range;
+    var pref = (f.weapon === 'shotgun' ? 2.6 : f.weapon === 'rocket' ? 5.5 : f.weapon === 'baby' || f.weapon === 'bouquet' ? 5 : f.weapon === 'sniper' ? 8 : f.weapon === 'rail' ? 7 : 4.5) + ST.range;
     if (pref < 1.6) pref = 1.6;
     if (dist > pref + 0.8) c.fwd = 1; else if (dist < pref - 0.8) c.fwd = -0.8;
     b.strafeT -= dt;
@@ -626,21 +659,58 @@ var STORY = {
          // snack: at these health marks he walks to the fridge, eats for a moment and gets health back; hits do not stop him.
          // gap: never within this many seconds of a phone call, before or after
          pace: [3.5, 13.5],   // he keeps moving side to side behind the counter between these x positions
-         snack: { at: [0.66, 0.33], spot: '3', face: -Math.PI / 2, hold: 1.5, heal: 0.15, gap: 4, line: 'I\u2019m hungry, let me get a quick snack' } },
+         snack: { at: [0.66, 0.33], spot: '3', face: -Math.PI / 2, hold: 1.5, heal: 0.15, gap: 4, line: 'I\u2019m hungry, let me get a quick snack' },
+         // part 2 (Zach): when his health runs out he is not done. He dashes to a stack of food in the middle of the room
+         // (mark 4), chomps through it ("YUM YUM YUM") and comes out of it giant, with a full new health bar.
+         // While he runs and eats nothing hurts him. Giant Dom has no counter to hide behind: he comes for you.
+         // bites: when each chomp lands in Zach's recording (sounds/chomp.mp3, 3.1 s). He grows one step per bite, in time with it.
+         phase2: { kind: 'food', prop: 'food', title: 'BIG DOM', spot: '4', rush: 2.6, eat: 3.1, bites: [0.43, 0.63, 0.81, 0.98, 1.17, 1.34, 1.51, 1.67, 1.85, 2.0, 2.17, 2.3, 2.45, 2.7], line: 'YUM YUM YUM', size: 1.8, hp: 600, guns: ['shotgun'], style: 'rusher',
+                   // groceries (Zach): big Dom's break. Every so often he announces it, walks to the fridge behind the counter
+                   // and stands there putting things away. He does not shoot the whole time, and hits do not stop him.
+                   def: { skill: { turn: 3.4, react: 0.65, err: 0.22, speed: 0.8, dmg: 0.15 },
+                          groceries: { first: 8, every: 12, hold: 2.5, rush: 1.5, spot: '3', face: -Math.PI / 2, line: 'Hold on, I need to put the groceries in the fridge' } } } },
   // chapter 2. Alex hunts you through the rooms. Every so often he runs to a laptop and checks listings: each search he
   // finishes rules out one house, and when none are left to rule out he has the address and you lose. Shooting him while
   // he looks hurts him but does not stop him: the only way out is to drop him before the third listing.
   // Once, on the trip right after his first listing, he checks the Pokemon Sitting Cuties plushy drop instead.
   // That one rules nothing out; it is a free opening.
   alex: { map: 'moving', boss: 'ALEX', hp: 500, guns: [], style: 'sniper', skill: { turn: 3.8, react: 0.55, err: 0.18, speed: 0.9, dmg: 0.5 },
-          search: { spots: ['2', '3'], first: 4, every: 7, time: 5, need: 3, rush: 2.1, line: 'What\u2019s the address, bro?', plush: 4 } },
+          search: { spots: ['2', '3'], first: 6, every: 10, time: 3.5, need: 3, rush: 2.1, line: 'What\u2019s the address, bro?', plush: 2.5 },
+          // part 2 (Zach): his Sitting Cuties order comes in, and they sent far too many. A parcel lands in the middle of the
+          // house (mark 4); he dashes to it and tears it open, plushies fly out all over the house, and he comes out of it
+          // small and fast with a new health bar. The listings carry on from where they were; no more plushy checks.
+          phase2: { kind: 'plush', prop: 'parcel', propSize: 0.6, spot: '4', wait: 1.4, rush: 1.9, arrive: 1.3, eat: 4.2, bites: [0.8, 1.07, 1.34, 1.61, 1.88, 2.15, 2.42, 2.69, 2.96, 3.23, 3.5, 3.77], scatter: 2,   // Zach: it went by too fast. A beat at the parcel first, twelve steps over 3.5 s, a beat at the end
+                    title: 'TINY ALEX', size: 0.55, hp: 360, guns: [], style: 'rusher',
+                    // Zach: tiny Alex's first pause after shrinking is this one, before any listing. He stops where he is, holds a
+                    // plushy up over his head and says "CHAR CHAR". He does not shoot while he does it, and hits do not stop him.
+                    // No spot: he does not walk anywhere. The listing checks carry on as well.
+                    def: { skill: { turn: 4.4, react: 0.5, err: 0.2, speed: 1.45, dmg: 0.39 },   // dmg: 4 to 7 a pistol hit (was 0.5: 6 to 9). Zach: too tough
+                           groceries: { kind: 'char', first: 5, every: 16, hold: 2.6, hold_up: 'plush0', line: 'CHARRR CHARR!!!' },   // hold: the length of Zach's clip (sounds/char.mp3)
+                           search: { spots: ['2', '3'], first: 13, every: 10, time: 3.5, delay: 1.5, need: 3, rush: 2.1, line: 'What\u2019s the address, bro?', plush: 0 } } } },
   // chapter 3. Andrew is photographing Dom's new house room by room. Every so often he heads for a room he has not got
   // yet, stops, and frames the shot for 2 s. Shooting him does not stop the picture. If you are standing in his frame when
   // the shutter goes, you photobomb it: the picture is of you and the room does not count. Five rooms in the album and you lose.
-  andrew: { map: 'house', boss: 'ANDREW', hp: 450, guns: ['shotgun'], style: 'rusher', skill: { turn: 3.4, react: 0.65, err: 0.2, speed: 1.08, dmg: 0.32 },
-            photo: { first: 3, every: 4, after: { bomb: 3 }, frame: 2, rush: 2.0, bombDist: 6, bombAng: 0.5, bombLine: 'Bro. Move.',
+  // blast (Zach): a full shotgun blast from him does 12 to 17 in total; cd: one blast every 0.9 s. Both parts.
+  andrew: { map: 'house', boss: 'ANDREW', hp: 450, guns: ['shotgun'], style: 'rusher', blast: [12, 17], cd: 0.9, skill: { turn: 3.4, react: 0.65, err: 0.2, speed: 1.08, dmg: 0.32 },
+            photo: { first: 3, every: 5, after: { bomb: 4 }, frame: 2.6, rush: 2.0, bombDist: 6, bombAng: 0.5, bombLine: 'Bro. Move.',
                      rooms: [{ mark: '2', name: 'Kitchen', face: 0.6 }, { mark: '3', name: 'Living room', face: Math.PI / 2 }, { mark: '4', name: 'Bedroom', face: 2.55 },
-                             { mark: '5', name: 'Bathroom', face: 0 }, { mark: '6', name: 'Basement', face: -2.8 }] } },
+                             { mark: '5', name: 'Bathroom', face: 0 }, { mark: '6', name: 'Basement', face: -2.8 }] },
+            // part 2 (Zach picked Claude's suggestion): his phone is not cutting it. A camera bag lands in the hall (mark 7);
+            // he gets out a big camera and tests the flash. From then on every picture fires it: if you are looking his way
+            // when it goes off you are blinded for a moment. Standing in the frame still ruins the picture, so the trick is to
+            // be in it with your back turned. Rooms already photographed stay photographed.
+            // His break (Zach): he stops to book a trip to somewhere, on his phone, and does not shoot while he does.
+            // shades (Zach): pixel sunglasses come down slowly onto his face while he changes, and stay on for part 2
+            phase2: { kind: 'flash', prop: 'cambag', propSize: 0.6, spot: '7', rush: 2.4, eat: 3.4, bites: [0.5, 1.0, 1.5, 2.0], shades: 2.9, line: 'Hold on, I got my thumb in that one.',
+                      title: 'FLASH ANDREW', size: 1, hp: 380, guns: ['shotgun'], style: 'rusher',
+                      def: { cd: 0.85, skill: { turn: 3.6, react: 0.6, err: 0.2, speed: 1.15, dmg: 0.32 },   // cd: back to the normal trigger in part 2 (Zach)
+                             groceries: { kind: 'trip', first: 6, every: 14, max: 1, hold: 2.6, pre: 'Hold on, I\u2019m booking a trip to ',
+                                          places: ['Toledo', 'a Buc-ee\u2019s in Tennessee', 'the Mall of America', 'the Wisconsin Dells', 'Frankenmuth', 'Hell, Michigan', 'Sandusky', 'Branson, Missouri',
+                                                   'the world\u2019s largest ball of twine', 'a Cracker Barrel off I-75', 'Dollywood', 'Windsor', 'Fort Wayne', 'the Corn Palace', 'Cleveland', 'Reno'] },
+                             photo: { first: 12, every: 25, after: { bomb: 25 }, frame: 2.6, rush: 2.0, bombDist: 6, bombAng: 0.5, bombLine: 'Bro. Move.',   // Zach: a picture every 24 s in part 2
+                                      flash: { blind: 1.8, ang: 1.0, dist: 10 },
+                                      rooms: [{ mark: '2', name: 'Kitchen', face: 0.6 }, { mark: '3', name: 'Living room', face: Math.PI / 2 }, { mark: '4', name: 'Bedroom', face: 2.55 },
+                                              { mark: '5', name: 'Bathroom', face: 0 }, { mark: '6', name: 'Basement', face: -2.8 }] } } } },
   // chapter 4. Ivan has rockets and nothing else. He works three posts in turn: the pickup window, the side door and the
   // menu boards. At a post he walks back and forth between cover and a firing spot. Rockets that land next to a menu
   // board knock it down, so the cover in the lot (his and yours) runs out. Running between posts he does not shoot.
@@ -648,7 +718,15 @@ var STORY = {
           // gta (Zach): every so often he runs to his laptop and plays GTA 6 for a few seconds. He does not shoot, and hits do not stop him.
           gta: { first: 14, every: 15, hold: 1.25, rush: 1.9, spot: '8', face: 0, line: 'GTA6 is so much better bro' },
           stations: { stay: 10, rush: 1.9, hold: [0.5, 1.3], blind: 1.2, blindRange: 14, line: 'Dairy Queen?',
-                      list: [{ a: '2', b: '3', name: 'pickup window' }, { a: '4', b: '5', name: 'side door' }, { a: '6', b: '7', name: 'menu boards' }] } },
+                      list: [{ a: '2', b: '3', name: 'pickup window' }, { a: '4', b: '5', name: 'side door' }, { a: '6', b: '7', name: 'menu boards' }] },
+          // part 2 (Zach): he stands in front of Dairy Queen, a bunch of women walk out and surround him, he says "Bitches?!?",
+          // two crying babies appear next to him, he picks them up and throws babies, two handed, for the rest of the fight.
+          // Zach: it happens in front of a pixel Dairy Queen entrance, as a cutscene, then cuts back. So the sim only keeps
+          // time and sends the beats (scene: true); the client draws the picture. He stays where he fell.
+          // Timings, health and the title are Claude's.
+          phase2: { kind: 'babes', prop: false, stand: true, scene: true, face: Math.PI / 2, cam: Math.PI / 2, spot: '9', rush: 2.2, eat: 8.4, bites: [], line: 'Bitches?!?', title: 'DADDY IVAN', size: 1, hp: 450, guns: ['baby'], style: 'rusher',
+                    crowd: { n: 7, start: 0.9, gap: 0.32, walk: 1.2, lineAt: 4.3, babiesAt: 5.8, liftAt: 7.6, roam: { x: 13.5, y: 4.6, speed: 1.1 } },
+                    def: { cd: 1.2, skill: { turn: 3.8, react: 0.55, err: 0.18, speed: 1.15, dmg: 0.5 } } } },
   // chapter 5 (Zach's rewrite). You are Zach. Alex, Dom and Ivan come at you one after another in the basement, and your
   // health carries over. Half way through each fight that friend's text arrives: the client stops the game, shows it and
   // Zach's reply, then carries on. Words are Zach's.
@@ -659,7 +737,11 @@ var STORY = {
             { boss: 'DOM', hp: 286, guns: ['shotgun'], style: 'rusher', skill: { turn: 3.8, react: 0.55, err: 0.17, speed: 1.1, dmg: 0.3 },
               text: 'Babe\u2019s friend is upstairs. Come grab a plate, I\u2019ll introduce you.' },
             { boss: 'IVAN', hp: 330, guns: ['rocket', 'smg'], style: 'wildcard', skill: { turn: 3.8, react: 0.55, err: 0.16, speed: 1.4, dmg: 0.3 },
-              text: 'That girl I told you about is coming to Dairy Queen at 8. You in?' }] }
+              text: 'That girl I told you about is coming to Dairy Queen at 8. You in?' }],
+          // part 2. Zach's: the cutscene, tuxedos after a poof, bouquets that hurt, last 45 s, four to escape (the three and the
+          // bride). Claude's: every number here, the bride's rules, and that she heals you to full first.
+          wedding: { scene: 14.2, musicAt: 1.0, poofAt: 1.2, walkAt: 2.6, walk: 8.6, lineAt: 11.2, time: 45, friends: ['ALEX', 'DOM', 'IVAN'], hp: 69, down: 5, line: 'Bro, she\u2019s here.',
+                     skill: { turn: 3.4, react: 0.7, err: 0.22, speed: 0.85, dmg: 0.5 }, bride: { speed: 0.6, reach: 0.5 } } }
 };
 // the next one in a chapter where several come one after another: he walks in at whichever end of the room is further from you
 function nextBoss(S) {
@@ -671,6 +753,70 @@ function nextBoss(S) {
   B.hp = B.maxHp = g.hp; (g.guns || []).forEach(function (w) { B.has[w] = true; if (WEAPONS[w].ammo) B.ammo[WEAPONS[w].ammo] = 9999; });
   DIFF[o.difficulty] = g.skill || DIFF.normal; sc.texted = false; sc.state = 'fight'; sc.path = null; sc.dropped = false;
   S.events.push({ type: 'next', id: 1, n: sc.stage + 1, of: def.gauntlet.length, name: B.name });
+}
+// Chapter 4 between parts (Zach): the beats of the Dairy Queen cutscene, on the clock. The client draws it.
+function crowdScene(S, f, sc, P2, ate, dt) {
+  var C = P2.crowd;
+  if (sc.beat == null) { sc.beat = 0; sc.women = 0; }
+  while (sc.women < C.n && ate >= C.start + sc.women * C.gap) { sc.women++; S.events.push({ type: 'bite', id: f.id, n: sc.women, kind: P2.kind }); }
+  if (sc.beat === 0 && ate >= C.lineAt) { sc.beat = 1; S.events.push({ type: 'yum', id: f.id, text: P2.line, kind: P2.kind }); }
+  if (sc.beat === 1 && ate >= C.babiesAt) { sc.beat = 2; S.events.push({ type: 'babies', id: f.id }); }
+  if (sc.beat === 2 && ate >= C.liftAt) { sc.beat = 3; f.arms = 'baby'; S.events.push({ type: 'arms', id: f.id }); }
+}
+// thrown babies that have landed sit a few seconds, then are gone
+function walkProps(S, dt) {
+  var sc = S.script, i, w, P = S.map.props;
+  if (S.walkers) for (i = 0; i < S.walkers.length; i++) {   // stroll to a spot with a clear straight line to it, stand a moment, pick another
+    w = S.walkers[i]; if (w.wait > 0) { w.wait -= dt; continue; }
+    if (!w.g) { for (var tr = 0; tr < 12 && !w.g; tr++) { var gx = 1.5 + S.rnd() * (S.map.w - 3), gy = 4.5 + S.rnd() * (S.map.h - 6); if (!solid(S.map, gx, gy) && los(S.map, w.x, w.y, gx, gy) && Math.hypot(gx - w.x, gy - w.y) > 2) w.g = { x: gx, y: gy }; } if (!w.g) { w.wait = 0.5; continue; } }
+    var wd = Math.hypot(w.g.x - w.x, w.g.y - w.y), ws = STORY[S.opts.story].phase2.crowd.roam.speed * dt;
+    if (wd <= ws) { w.x = w.g.x; w.y = w.g.y; w.g = null; w.wait = 0.6 + S.rnd() * 1.8; } else { w.x += (w.g.x - w.x) / wd * ws; w.y += (w.g.y - w.y) / wd * ws; }
+  }
+  if (S.kids) for (i = S.kids.length - 1; i >= 0; i--) { w = S.kids[i]; w.life -= dt; if (w.life <= 0) { var jx = P.indexOf(w); if (jx >= 0) P.splice(jx, 1); S.kids.splice(i, 1); } }
+}
+function rice(S, pr) { for (var i = 0; i < 4; i++) S.fx.push({ kind: 'puff', x: pr.x + (S.rnd() - 0.5) * 0.4, y: pr.y + (S.rnd() - 0.5) * 0.4, z: 0.25 + S.rnd() * 0.4, t: 0, life: 0.35 }); S.events.push({ type: 'rice', x: pr.x, y: pr.y }); }
+// Chapter 5, part 2 (Zach picked it): the wedding. A cutscene (the client draws it: TV flickers, the bride comes down the
+// stairs, Dom's line, the three line up, a poof, and they are in tuxedos), then you have to last until she leaves. The three
+// throw bouquets that hurt; shoot one and he is down for a few seconds, nobody dies. The bride walks straight at you the
+// whole time and cannot be stopped: if she reaches you, you are married and it is over.
+function wedding(S, dt) {
+  var sc = S.script, W = STORY[S.opts.story].wedding, pl = S.fighters[0], o = S.opts, i;
+  sc.wedT -= dt;
+  if (sc.wed === 'wait') {
+    if (sc.wedT > 0) return;
+    sc.wed = 'scene'; sc.wedT = W.scene; sc.poofed = false; S.projectiles.length = 0;
+    var L = S.map.boss, list = [pl];
+    for (i = 0; i < W.friends.length; i++) {
+      var bi = 0; for (var r = 0; r < o.roster.length; r++) if (o.roster[r].name === W.friends[i]) bi = r;
+      var B = makeFighter(i + 1, bi, true, o.roster[bi]); B.x = L.x + (i - 1) * 2.2; B.y = L.y + 0.2; B.ang = Math.PI / 2; B.hp = B.maxHp = W.hp; B.has = { bouquet: true }; B.weapon = 'bouquet'; B.wedGuest = true; B.cd = 1 + i * 0.6;
+      list.push(B);
+    }
+    S.fighters = list; DIFF[o.difficulty] = W.skill;
+    var sp = S.map.spawns[0]; pl.x = sp.x; pl.y = sp.y; pl.ang = -Math.PI / 2; pl.hp = Math.max(pl.hp, pl.maxHp || T.maxHp); pl.protectT = 0;
+    S.events.push({ type: 'wedding' });
+    return;
+  }
+  if (sc.wed === 'scene') {
+    if (!sc.poofed && W.scene - sc.wedT >= W.poofAt) { sc.poofed = true; for (i = 1; i < S.fighters.length; i++) S.fighters[i].tux = true; S.events.push({ type: 'poof' }); }
+    if (sc.wedT > 0) return;
+    sc.wed = 'run'; sc.wedT = W.time; sc.bride = { kind: 'bride', x: S.map.boss.x, y: S.map.boss.y + 1.3, s: 0.6, path: null, pathT: 0 }; S.map.props.push(sc.bride);
+    S.events.push({ type: 'run', t: W.time });
+    return;
+  }
+  if (sc.wedT <= 0) { S.events.push({ type: 'leaves' }); endMatch(S, 0); return; }
+  var br = sc.bride; br.pathT -= dt;
+  if (!br.path || br.pathT <= 0) { br.path = findPath(S.map, br.x, br.y, pl.x, pl.y); br.pathT = 0.35; }
+  var p = br.path, wp = pl;
+  if (p) { while (p.length > 1 && Math.hypot(p[0].x - br.x, p[0].y - br.y) < 0.25) p.shift(); if (p.length > 1) wp = p[0]; }
+  if (los(S.map, br.x, br.y, pl.x, pl.y) && Math.hypot(pl.x - br.x, pl.y - br.y) < 2.5) wp = pl;
+  var d = Math.hypot(wp.x - br.x, wp.y - br.y), st = T.speed * W.bride.speed * dt;
+  if (d > 0.001) { var nx = br.x + (wp.x - br.x) / d * Math.min(st, d), ny = br.y + (wp.y - br.y) / d * Math.min(st, d); if (!blocked(S.map, nx, br.y, 0.18)) br.x = nx; if (!blocked(S.map, br.x, ny, 0.18)) br.y = ny; }
+  sc.brideD = Math.hypot(pl.x - br.x, pl.y - br.y);
+  if (pl.alive && sc.brideD < W.bride.reach) { S.reason = 'married'; S.events.push({ type: 'caught' }); endMatch(S, 1); }
+}
+function landBaby(S, pr) {
+  var k = { kind: 'baby', x: pr.x, y: pr.y, s: 0.3, life: T.babyLife }; (S.kids = S.kids || []).push(k); S.map.props.push(k);
+  S.events.push({ type: 'bonk', x: pr.x, y: pr.y });
 }
 function walkTo(S, f, c, goal, dt, turnTo) {
   var sc = S.script; sc.pathT -= dt;
@@ -690,6 +836,72 @@ function walkTo(S, f, c, goal, dt, turnTo) {
 function bossThink(S, f, dt) {
   var def = STORY[S.opts.story], sc = S.script, M = S.map.marks, c, pl = S.fighters[0];
   f.rush = 1;
+  if (sc.state === 'feast') {   // between parts: dash to the food, eat it, grow
+    var P2 = def.phase2, fd = sc.food;
+    c = CTRL; c.fwd = 0; c.strafe = 0; c.turn = 0; c.fire = false; c.sw = null; f.bot.target = -1; f.bot.seeT = 0; sc.awayT += dt;
+    if (!sc.eating && P2.scene) { sc.eating = true; sc.hold = P2.eat; sc.bite = 0; S.events.push({ type: 'yum', id: f.id, text: '', kind: P2.kind, start: 1 }); }
+    if (!sc.eating) {
+      // wait: a beat before he moves, so the line announcing it can be read (Zach)
+      if (sc.awayT < (P2.wait || 0)) { c.turn = clamp(angDiff(Math.atan2(fd.y - f.y, fd.x - f.x), f.ang), -6 * dt, 6 * dt); return c; }
+      // however far away he was, he is on camera within about a second and a half: the further, the faster he runs (Zach: he took too long to appear)
+      if (!sc.feastRush) { var pth = findPath(S.map, f.x, f.y, fd.x, fd.y + (P2.stand ? 0 : 0.85)), plen = 0, qx = f.x, qy = f.y; if (pth) for (var pi = 0; pi < pth.length; pi++) { plen += Math.hypot(pth[pi].x - qx, pth[pi].y - qy); qx = pth[pi].x; qy = pth[pi].y; } else plen = Math.hypot(fd.x - f.x, fd.y - f.y) * 1.4;
+        sc.feastRush = Math.max(P2.rush, plen / (T.speed * DIFF[S.opts.difficulty].speed * (P2.arrive || 1.5))); }
+      f.rush = sc.feastRush;
+      if (!sc.feastAt) sc.feastAt = { x: fd.x, y: fd.y + (P2.stand ? 0 : 0.85) };   // one object, so the path is kept between ticks
+      if (walkTo(S, f, c, sc.feastAt, dt, true) || sc.awayT > 8 + (P2.wait || 0)) { sc.eating = true; sc.hold = P2.eat; sc.bite = 0; S.events.push({ type: 'yum', id: f.id, text: P2.crowd ? '' : P2.line || '', kind: P2.kind, start: 1 }); }
+      return c;
+    }
+    if (!P2.scene) c.turn = clamp(angDiff(P2.stand ? P2.face : Math.atan2(fd.y - f.y, fd.x - f.x), f.ang), -6 * dt, 6 * dt);
+    sc.hold -= dt;
+    var ate = P2.eat - sc.hold;   // a step bigger on every chomp of the recording
+    if (P2.crowd) crowdScene(S, f, sc, P2, ate, dt);
+    if (P2.shades) { var was1 = f.shades >= 1; f.shades = Math.min(1, ate / P2.shades); if (f.shades >= 1 && !was1) S.events.push({ type: 'shades', id: f.id }); }
+    while (sc.bite < P2.bites.length && ate >= P2.bites[sc.bite]) { sc.bite++; f.size = 1 + (P2.size - 1) * sc.bite / P2.bites.length; S.events.push({ type: 'bite', id: f.id, n: sc.bite, kind: P2.kind });
+      for (var sk = 0; sk < (P2.scatter || 0); sk++) {   // plushies land on open floor all over the house
+        for (var tries = 0; tries < 40; tries++) {
+          var px = 1 + (S.rnd() * (S.map.w - 2) | 0), py = 1 + (S.rnd() * (S.map.h - 2) | 0);
+          if (S.map.grid[py * S.map.w + px] || Math.hypot(px + 0.5 - sc.food.x, py + 0.5 - sc.food.y) < 3) continue;   // not in front of the camera
+          sc.plushN = (sc.plushN | 0) + 1; S.map.props.push({ kind: 'plush' + (sc.plushN % 3), x: px + 0.2 + S.rnd() * 0.6, y: py + 0.2 + S.rnd() * 0.6, s: 0.4 }); break;
+        }
+      }
+    }
+    if (sc.hold <= 0) {
+      var ix = S.map.props.indexOf(fd); if (ix >= 0) S.map.props.splice(ix, 1); sc.food = null;
+      f.size = P2.size; f.maxHp = f.hp = P2.hp; f.invuln = false; f.style = P2.style || f.style; f.protectT = 0;
+      (P2.guns || []).forEach(function (w) { f.has[w] = true; if (WEAPONS[w].ammo) f.ammo[WEAPONS[w].ammo] = 9999; });
+      DIFF[S.opts.difficulty] = P2.def.skill; sc.p2 = 'giant'; sc.state = 'fight'; sc.eating = false; sc.dropped = false; sc.path = null;
+      if (P2.def.search) { sc.t = P2.def.search.first; sc.searching = false; }
+      if (P2.def.photo) { sc.t = P2.def.photo.first; sc.framing = false; }
+      if (P2.crowd && P2.crowd.roam) {   // Zach: the women are out in the lot for the rest of the fight, strolling about. Only to look at: shots and fighters pass them.
+        S.walkers = []; for (var wk = 0; wk < P2.crowd.n; wk++) { var wm = { kind: 'woman' + (wk % 3), x: P2.crowd.roam.x + (wk - 3) * 0.45, y: P2.crowd.roam.y + (wk & 1) * 0.5, s: 0.33, wait: wk * 0.25 }; S.walkers.push(wm); S.map.props.push(wm); } }
+      for (var q2 = 0; q2 < S.pickups.length; q2++) if (S.pickups[q2].late) S.pickups[q2].t = 1e9;
+      S.events.push({ type: 'giant', id: f.id, kind: P2.kind, title: P2.title });
+    }
+    return c;
+  }
+  if (sc.p2 === 'giant') {   // part 2 plays by its own, much shorter, rules
+    def = def.phase2.def; var gr = def.groceries;
+    if (gr && sc.state === 'groceries') {
+      c = CTRL; c.fwd = 0; c.strafe = 0; c.turn = 0; c.fire = false; c.sw = null; f.bot.target = -1; f.bot.seeT = 0; sc.awayT += dt;
+      if (!sc.putting) {
+        f.rush = gr.rush || 1;
+        if (!gr.spot || walkTo(S, f, c, M[gr.spot], dt, true) || sc.awayT > 10) { sc.putting = true; sc.hold = gr.hold; f.holding = gr.hold_up || null; S.events.push({ type: 'fridge', id: f.id, kind: gr.kind }); }
+        return c;
+      }
+      c.turn = clamp(angDiff(gr.spot ? gr.face : Math.atan2(pl.y - f.y, pl.x - f.x), f.ang), -6 * dt, 6 * dt); sc.hold -= dt;   // with nowhere to go he turns to show you
+      if (sc.hold <= 0) { sc.putting = false; f.holding = null; sc.state = 'fight'; sc.grT = gr.every; sc.path = null; S.events.push({ type: 'say', id: f.id, text: '', away: 0 }); }
+      return c;
+    }
+    if (gr && sc.state === 'fight' && !(gr.max && (sc.grN | 0) >= gr.max)) {   // max: how many of these breaks he takes in all
+      if (sc.grT == null) sc.grT = gr.first;
+      sc.grT -= dt;
+      if (sc.grT <= 0) {
+        sc.state = 'groceries'; sc.putting = false; sc.awayT = 0; sc.path = null; sc.grN = (sc.grN | 0) + 1;
+        S.events.push({ type: 'say', id: f.id, text: gr.places ? gr.pre + gr.places[(S.rnd() * gr.places.length) | 0] : gr.line, groc: 1, kind: gr.kind });
+        c = CTRL; c.fwd = 0; c.strafe = 0; c.turn = 0; c.fire = false; c.sw = null; return c;
+      }
+    }
+  }
   if (!sc.dropped && f.hp <= f.maxHp * 0.5) {   // half way: one health pack shows up in the middle of the room, once
     sc.dropped = true;
     for (var q = 0; q < S.pickups.length; q++) if (S.pickups[q].late) { S.pickups[q].t = 0; S.pickups[q].once = true; S.events.push({ type: 'drop', x: S.pickups[q].x, y: S.pickups[q].y }); }
@@ -709,7 +921,10 @@ function bossThink(S, f, dt) {
     var spot = M[se.spots[sc.spotI]]; sc.awayT += dt;
     if (!sc.searching) {
       f.rush = se.rush || 1;
-      if (walkTo(S, f, c, spot, dt, true) || sc.awayT > 8) { sc.searching = true; sc.stamp = S.t; sc.searchT = 0; S.events.push({ type: 'search', id: f.id, plush: sc.plush ? 1 : 0, n: sc.found + 1 }); }
+      if (!sc.atLap) { if (walkTo(S, f, c, spot, dt, true) || sc.awayT > 8) { sc.atLap = true; sc.waitT = se.delay || 0; } else return c; }
+      // delay: at the laptop but the check has not started yet (tiny Alex takes a moment to get up to the screen)
+      sc.waitT -= dt; c.fwd = 0; c.strafe = 0;
+      if (sc.waitT <= 0) { sc.atLap = false; sc.searching = true; sc.stamp = S.t; sc.searchT = 0; S.events.push({ type: 'search', id: f.id, plush: sc.plush ? 1 : 0, n: sc.found + 1 }); }
       return c;
     }
     // at the laptop: look at the screen, nothing else
@@ -741,6 +956,11 @@ function bossThink(S, f, dt) {
       var inFrame = pl.alive && dp < ph.bombDist && Math.abs(angDiff(Math.atan2(dyp, dxp), f.ang)) < ph.bombAng && los(S.map, f.x, f.y, pl.x, pl.y);
       if (inFrame) { res = 'bomb'; sc.roll.push({ room: sc.room, bomb: true }); }
       else { res = 'ok'; sc.got[sc.room] = true; sc.shots++; sc.roll.push({ room: sc.room, bomb: false }); }
+    }
+    if (res && ph.flash) {   // the big camera: looking his way when it goes off costs you your sight for a moment
+      var back = Math.atan2(f.y - pl.y, f.x - pl.x), hitF = pl.alive && Math.hypot(f.x - pl.x, f.y - pl.y) < ph.flash.dist && Math.abs(angDiff(back, pl.ang)) < ph.flash.ang && los(S.map, f.x, f.y, pl.x, pl.y);
+      if (hitF) pl.blindT = ph.flash.blind;
+      S.events.push({ type: 'flash', id: f.id, hit: hitF ? 1 : 0, t: ph.flash.blind });
     }
     if (res) {
       sc.state = 'fight'; sc.framing = false; sc.path = null; sc.lastRoom = sc.room; sc.t = res === 'ok' ? ph.every : ph.after[res];
@@ -888,16 +1108,20 @@ function step(S, dt, input) {
   S.t += dt; S.timeLeft -= dt;
   var i, f;
   if (S.script && S.script.nextT > 0) { S.script.nextT -= dt; if (S.script.nextT <= 0) nextBoss(S); }
+  if (S.script && S.script.wed) { wedding(S, dt); if (S.over) return; }
   for (i = 0; i < S.fighters.length; i++) {
     f = S.fighters[i];
+    if (f.blindT > 0) f.blindT -= dt;
     if (f.painT > 0) f.painT -= dt;
     if (f.fireT > 0) f.fireT -= dt;
     if (f.protectT > 0) f.protectT -= dt;
     if (f.cd > 0) f.cd -= dt;
-    if (!f.alive) { f.deadT += dt; f.respawnT -= dt; if (f.respawnT <= 0) respawn(S, f, false); continue; }
+    if (!f.alive) { f.deadT += dt; f.respawnT -= dt; if (f.respawnT <= 0) { if (S.script && S.script.wed === 'run' && f.id > 0) { f.alive = true; f.hp = f.maxHp; f.protectT = 1; f.cd = 1; S.events.push({ type: 'up', id: f.id }); } else respawn(S, f, false); } continue; }
     var c = f.isBot ? (f.boss ? bossThink(S, f, dt) : botThink(S, f, dt)) : (f.input || input || CTRL0);
     // S.freeze (a text is on screen): nobody shoots, bots stand where they are, the player can still move and look
     if (S.freeze) c = f.isBot ? CTRL0 : { fwd: c.fwd, strafe: c.strafe, turn: c.turn, fire: false, sw: null };
+    if (S.script && S.script.wed === 'scene') c = CTRL0;   // the cutscene: nobody moves
+    if (!f.isBot && S.script && S.script.state === 'feast') c = CTRL0;   // the camera is on the boss while he changes: the player waits
     f.ang += c.turn || 0;
     if (f.ang > Math.PI) f.ang -= TAU; else if (f.ang < -Math.PI) f.ang += TAU;
     var fw = c.fwd || 0, st = c.strafe || 0, len = Math.hypot(fw, st);
@@ -928,16 +1152,21 @@ function step(S, dt, input) {
     }
   }
   // rockets
+  walkProps(S, dt);
   for (i = S.projectiles.length - 1; i >= 0; i--) {
-    var pr = S.projectiles[i], steps = 3, sdt = dt / steps, done = false;
+    var pr = S.projectiles[i], steps = 3, sdt = dt / steps, done = false, pv = pr.kind === 'baby' ? T.babySpeed : pr.kind === 'bouquet' ? T.bouquetSpeed : T.rocketSpeed;
     for (var s = 0; s < steps && !done; s++) {
-      pr.x += pr.dx * T.rocketSpeed * sdt; pr.y += pr.dy * T.rocketSpeed * sdt; pr.t += sdt;
+      pr.x += pr.dx * pv * sdt; pr.y += pr.dy * pv * sdt; pr.t += sdt;
       var sv = solid(S.map, pr.x, pr.y);
-      if (sv && sv < LOW) { pr.x -= pr.dx * 0.12; pr.y -= pr.dy * 0.12; explode(S, pr, null); done = true; break; }
+      if (sv && sv < LOW) { var bk = pr.kind ? 0.25 : 0.12; pr.x -= pr.dx * bk; pr.y -= pr.dy * bk; if (pr.kind === 'baby') landBaby(S, pr); else if (pr.kind === 'bouquet') rice(S, pr); else explode(S, pr, null); done = true; break; }
       for (var k = 0; k < S.fighters.length; k++) {
         var g = S.fighters[k];
         if (!g.alive || g.id === pr.owner) continue;
-        if (Math.hypot(g.x - pr.x, g.y - pr.y) < 0.36) { explode(S, pr, g); done = true; break; }
+        if (Math.hypot(g.x - pr.x, g.y - pr.y) < 0.36) {
+          if (pr.kind === 'bouquet') { if (g.id !== 0) continue; if (g.protectT <= 0) S.events.push({ type: 'hit', by: pr.owner, target: g.id }); hurt(S, g, T.bouquetHit * pr.scale, pr.owner, 'bouquet'); rice(S, pr); }
+          else if (pr.kind === 'baby') { if (g.protectT <= 0) S.events.push({ type: 'hit', by: pr.owner, target: g.id }); hurt(S, g, T.babyHit * pr.scale, pr.owner, 'baby'); pr.x -= pr.dx * 0.3; pr.y -= pr.dy * 0.3; landBaby(S, pr); }
+          else explode(S, pr, g);
+          done = true; break; }
       }
     }
     if (done || pr.t > 4) S.projectiles.splice(i, 1);
@@ -951,6 +1180,6 @@ var CTRL0 = { fwd: 0, strafe: 0, turn: 0, fire: false, sw: null };
 FF.sim = {
   rng: rng, clamp: clamp, angDiff: angDiff, MAPS: MAPS, loadMap: loadMap, solid: solid, castRay: castRay, los: los,
   findPath: findPath, WEAPONS: WEAPONS, ORDER: ORDER, T: T, DIFF: DIFF, STYLES: STYLES,
-  STORY: STORY, newMatch: newMatch, step: step, moveFighter: moveFighter, MODES: MODES, GUNBOX: GUNBOX, AMMOMAX: AMMOMAX, ORDER: ORDER, newBot: newBot, makeFighter: makeFighter, respawn: respawn, standings: standings, cycleWeapon: cycleWeapon, hurt: hurt, blocked: blocked
+  STORY: STORY, newMatch: newMatch, step: step, fire: fire, moveFighter: moveFighter, MODES: MODES, GUNBOX: GUNBOX, AMMOMAX: AMMOMAX, ORDER: ORDER, newBot: newBot, makeFighter: makeFighter, respawn: respawn, standings: standings, cycleWeapon: cycleWeapon, hurt: hurt, blocked: blocked
 };
 })(typeof window !== 'undefined' ? window : globalThis);
