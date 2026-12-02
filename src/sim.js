@@ -261,7 +261,7 @@ function noAmmo() { return { shells: 0, rockets: 0, rounds: 0, slugs: 0, cells: 
 var T = {
   radius: 0.25, hitRadius: 0.28, assistRadius: 0.40, speed: 3.5,
   respawn: 2.8, protect: 1.5, pickupRespawn: 16, storyHealth: 13, storySniper: 85,
-  babySpeed: 8, babyHit: 30, babyLife: 4, bouquetSpeed: 8.05, bouquetHit: 10, rocketSpeed: 9.5, rocketDirect: 85, rocketSplash: 70, rocketRadius: 1.7, boardBreak: 1.0,
+  babySpeed: 8, babyHit: 30, babyLife: 4, bouquetSpeed: 8.05, bouquetHit: 16, rocketSpeed: 9.5, rocketDirect: 85, rocketSplash: 70, rocketRadius: 1.7, boardBreak: 1.0,
   maxHp: 100
 };
 var DIFF = {
@@ -664,11 +664,11 @@ var STORY = {
          // (mark 4), chomps through it ("YUM YUM YUM") and comes out of it giant, with a full new health bar.
          // While he runs and eats nothing hurts him. Giant Dom has no counter to hide behind: he comes for you.
          // bites: when each chomp lands in Zach's recording (sounds/chomp.mp3, 3.1 s). He grows one step per bite, in time with it.
-         phase2: { kind: 'food', prop: 'food', title: 'BIG DOM', spot: '4', rush: 2.6, eat: 3.1, bites: [0.43, 0.63, 0.81, 0.98, 1.17, 1.34, 1.51, 1.67, 1.85, 2.0, 2.17, 2.3, 2.45, 2.7], line: 'YUM YUM YUM', size: 1.8, hp: 600, guns: ['shotgun'], style: 'rusher',
+         phase2: { kind: 'food', prop: 'food', title: 'HEAVY D', spot: '4', rush: 2.6, eat: 3.1, bites: [0.43, 0.63, 0.81, 0.98, 1.17, 1.34, 1.51, 1.67, 1.85, 2.0, 2.17, 2.3, 2.45, 2.7], line: 'YUM YUM YUM', size: 1.8, hp: 600, guns: ['shotgun'], style: 'rusher',
                    // groceries (Zach): big Dom's break. Every so often he announces it, walks to the fridge behind the counter
                    // and stands there putting things away. He does not shoot the whole time, and hits do not stop him.
                    def: { skill: { turn: 3.4, react: 0.65, err: 0.22, speed: 0.8, dmg: 0.15 },
-                          groceries: { first: 8, every: 12, hold: 2.5, rush: 1.5, spot: '3', face: -Math.PI / 2, line: 'Hold on, I need to put the groceries in the fridge' } } } },
+                          groceries: { first: 8, every: 12, hold: 2.0, rush: 1.5, far: 2.2, spot: '3', face: -Math.PI / 2, line: 'Hold on, I need to put the groceries in the fridge' } } } },
   // chapter 2. Alex hunts you through the rooms. Every so often he runs to a laptop and checks listings: each search he
   // finishes rules out one house, and when none are left to rule out he has the address and you lose. Shooting him while
   // he looks hurts him but does not stop him: the only way out is to drop him before the third listing.
@@ -741,7 +741,7 @@ var STORY = {
           // part 2. Zach's: the cutscene, tuxedos after a poof, bouquets that hurt, last 45 s, four to escape (the three and the
           // bride). Claude's: every number here, the bride's rules, and that she heals you to full first.
           wedding: { scene: 14.2, musicAt: 1.0, poofAt: 1.2, walkAt: 2.6, walk: 8.6, lineAt: 11.2, time: 45, friends: ['ALEX', 'DOM', 'IVAN'], hp: 69, down: 5, line: 'Bro, she\u2019s here.',
-                     skill: { turn: 3.4, react: 0.7, err: 0.22, speed: 0.85, dmg: 0.5 }, bride: { speed: 0.6, reach: 0.5 } } }
+                     skill: { turn: 3.4, react: 0.7, err: 0.22, speed: 1.02, dmg: 0.5 }, bride: { speed: 0.6, reach: 0.5 } } }
 };
 // the next one in a chapter where several come one after another: he walks in at whichever end of the room is further from you
 function nextBoss(S) {
@@ -884,7 +884,7 @@ function bossThink(S, f, dt) {
     if (gr && sc.state === 'groceries') {
       c = CTRL; c.fwd = 0; c.strafe = 0; c.turn = 0; c.fire = false; c.sw = null; f.bot.target = -1; f.bot.seeT = 0; sc.awayT += dt;
       if (!sc.putting) {
-        f.rush = gr.rush || 1;
+        f.rush = sc.grRush || gr.rush || 1;
         if (!gr.spot || walkTo(S, f, c, M[gr.spot], dt, true) || sc.awayT > 10) { sc.putting = true; sc.hold = gr.hold; f.holding = gr.hold_up || null; S.events.push({ type: 'fridge', id: f.id, kind: gr.kind }); }
         return c;
       }
@@ -897,6 +897,8 @@ function bossThink(S, f, dt) {
       sc.grT -= dt;
       if (sc.grT <= 0) {
         sc.state = 'groceries'; sc.putting = false; sc.awayT = 0; sc.path = null; sc.grN = (sc.grN | 0) + 1;
+        // far: the further he is from where he is going when he sets off, the quicker he walks there, up to this (Zach)
+        sc.grRush = gr.rush || 1; if (gr.far && gr.spot) { var gd = Math.hypot(M[gr.spot].x - f.x, M[gr.spot].y - f.y); sc.grRush += clamp((gd - 4) / 8, 0, 1) * (gr.far - sc.grRush); }
         S.events.push({ type: 'say', id: f.id, text: gr.places ? gr.pre + gr.places[(S.rnd() * gr.places.length) | 0] : gr.line, groc: 1, kind: gr.kind });
         c = CTRL; c.fwd = 0; c.strafe = 0; c.turn = 0; c.fire = false; c.sw = null; return c;
       }
