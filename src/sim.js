@@ -870,6 +870,7 @@ function bossThink(S, f, dt) {
       f.size = P2.size; f.maxHp = f.hp = P2.hp; f.invuln = false; f.style = P2.style || f.style; f.protectT = 0;
       (P2.guns || []).forEach(function (w) { f.has[w] = true; if (WEAPONS[w].ammo) f.ammo[WEAPONS[w].ammo] = 9999; });
       DIFF[S.opts.difficulty] = P2.def.skill; sc.p2 = 'giant'; sc.state = 'fight'; sc.eating = false; sc.dropped = false; sc.path = null;
+      var hp0 = S.fighters[0]; if (hp0.alive && hp0.hp < T.maxHp) { hp0.hp = T.maxHp; S.events.push({ type: 'refill', id: 0 }); }   // Zach: every part 2 starts with the player back at full health
       if (P2.def.search) { sc.t = P2.def.search.first; sc.searching = false; }
       if (P2.def.photo) { sc.t = P2.def.photo.first; sc.framing = false; }
       if (P2.crowd && P2.crowd.roam) {   // Zach: the women are out in the lot for the rest of the fight, strolling about. Only to look at: shots and fighters pass them.
