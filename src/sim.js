@@ -654,7 +654,7 @@ function botThink(S, f, dt) {
 //   every/first: timer trigger (seconds of fighting between trips)   or   hpAt: [0.75, 0.4] health triggers
 //   rush: how much faster he moves on the way to his spot
 var STORY = {
-  dom: { map: 'coney', boss: 'DOM', hp: 700, guns: [], style: 'camper', skill: { turn: 3.8, react: 0.5, err: 0.15, speed: 0.9, dmg: 0.65 },
+  dom: { map: 'coney', boss: 'DOM', hp: 665, guns: [], style: 'camper', skill: { turn: 3.8, react: 0.5, err: 0.15, speed: 0.9, dmg: 0.62 },
          home: '1', zone: function (f) { return f.y < 2.6; }, spot: '2', hold: 3.5, face: 0, first: 6, every: 8, rush: 2.3, line: 'BRB, babe is calling',
          // snack: at these health marks he walks to the fridge, eats for a moment and gets health back; hits do not stop him.
          // gap: never within this many seconds of a phone call, before or after
@@ -690,8 +690,9 @@ var STORY = {
   // chapter 3. Andrew is photographing Dom's new house room by room. Every so often he heads for a room he has not got
   // yet, stops, and frames the shot for 2 s. Shooting him does not stop the picture. If you are standing in his frame when
   // the shutter goes, you photobomb it: the picture is of you and the room does not count. Five rooms in the album and you lose.
-  // blast (Zach): a full shotgun blast from him does 12 to 17 in total; cd: one blast every 0.9 s. Both parts.
-  andrew: { map: 'house', boss: 'ANDREW', hp: 450, guns: ['shotgun'], style: 'rusher', blast: [12, 17], cd: 0.9, skill: { turn: 3.4, react: 0.65, err: 0.2, speed: 1.08, dmg: 0.32 },
+  // blast (Zach): a full shotgun blast from him does 11 to 15 in total (was 12 to 17; he asked for both parts about 10% weaker,
+  // health too: 405 and 342, were 450 and 380); cd: one blast every 0.9 s.
+  andrew: { map: 'house', boss: 'ANDREW', hp: 405, guns: ['shotgun'], style: 'rusher', blast: [11, 15], cd: 0.9, skill: { turn: 3.4, react: 0.65, err: 0.2, speed: 1.08, dmg: 0.32 },
             photo: { first: 3, every: 5, after: { bomb: 4 }, frame: 2.6, rush: 2.0, bombDist: 6, bombAng: 0.5, bombLine: 'Bro. Move.',
                      rooms: [{ mark: '2', name: 'Kitchen', face: 0.6 }, { mark: '3', name: 'Living room', face: Math.PI / 2 }, { mark: '4', name: 'Bedroom', face: 2.55 },
                              { mark: '5', name: 'Bathroom', face: 0 }, { mark: '6', name: 'Basement', face: -2.8 }] },
@@ -702,7 +703,7 @@ var STORY = {
             // His break (Zach): he stops to book a trip to somewhere, on his phone, and does not shoot while he does.
             // shades (Zach): pixel sunglasses come down slowly onto his face while he changes, and stay on for part 2
             phase2: { kind: 'flash', prop: 'cambag', propSize: 0.6, spot: '7', rush: 2.4, eat: 3.4, bites: [0.5, 1.0, 1.5, 2.0], shades: 2.9, line: 'Hold on, I got my thumb in that one.',
-                      title: 'FLASH ANDREW', size: 1, hp: 380, guns: ['shotgun'], style: 'rusher',
+                      title: 'FLASH ANDREW', size: 1, hp: 342, guns: ['shotgun'], style: 'rusher',
                       def: { cd: 0.85, skill: { turn: 3.6, react: 0.6, err: 0.2, speed: 1.15, dmg: 0.32 },   // cd: back to the normal trigger in part 2 (Zach)
                              groceries: { kind: 'trip', first: 6, every: 14, max: 1, hold: 2.6, pre: 'Hold on, I\u2019m booking a trip to ',
                                           places: ['Toledo', 'a Buc-ee\u2019s in Tennessee', 'the Mall of America', 'the Wisconsin Dells', 'Frankenmuth', 'Hell, Michigan', 'Sandusky', 'Branson, Missouri',
