@@ -696,12 +696,12 @@ var STORY = {
               milk:    { name: 'MILK', x: 13.5, y: 1.14 },
               bread:   { name: 'BREAD', x: 6.86, y: 6.5 },
               oat:     { name: 'OAT MILK (THE BARISTA ONE)', x: 17.5, y: 1.14 },
-              chips:   { name: 'CHIPS', x: 12.14, y: 4.5 },
+              chips:   { name: 'CHIPS', x: 12.14, y: 4.5, tempt: 'Just one bag.', excuse: 'CHIPS (FOR THE CAR)' },
               broc:    { name: 'BROCCOLI', x: 18.86, y: 4.5, veg: true, say: 'Yuck. I\u2019m not eating this shit.' },   // Zach's line, said out loud
               avo:     { name: 'AVOCADOS', x: 20.14, y: 7.5, veg: true },
               mayo2:   { name: 'BACKUP MAYONNAISE', x: 14.86, y: 2.5 },
               spin:    { name: 'SPINACH', x: 18.86, y: 7.5, veg: true },
-              ice:     { name: 'ICE CREAM', x: 2.5, y: 1.14 },
+              ice:     { name: 'ICE CREAM', x: 2.5, y: 1.14, tempt: 'It\u2019s a long drive home.', excuse: 'ICE CREAM (IT WAS MELTING)' },
               tp:      { name: 'TOILET PAPER', x: 20.14, y: 2.5 },
               mustard: { name: 'MUSTARD', x: 4.14, y: 5.5, decoy: 'That is mustard. She said mayonnaise.' },
               light:   { name: 'LIGHT MAYONNAISE', x: 4.14, y: 2.5, decoy: 'Light mayonnaise. She will know.' },
@@ -720,13 +720,28 @@ var STORY = {
                   { after: 9, item: 'ice', text: 'Ice cream too! For movie night.' }],
             last: { item: 'tp', text: 'Wait. Did you get toilet paper? I don\u2019t want you using the towel again.' },
             // what goes through his head every time a vegetable lands in the cart (Zach asked for these; the lines are Claude's)
-            veg: ['Careful, Heavy D. Your body does not know what this is.',
-                  'Is there a deep fried one? Check for a deep fried one.'],
+            veg: ['Careful, Heavy D. Your body does not know what this is.'],
             // Alex on the store speakers, every so often (Zach: he should be trash talking him while he shops)
             pa: { first: 9, every: 15, who: 'ALEX',
                   lines: ['Attention shoppers. Dom is in the candy aisle. Again.', 'Bro. It\u2019s four things.', 'Want me to call Babe for you?', 'Clean up in aisle three. It\u2019s Dom\u2019s dignity.',
                           'What\u2019s the address, bro? Of the bread?',
                           'The snacks are in aisle three. You knew that.'] },
+            // snacks he cannot walk past (until she asks for them, when they stop being a temptation)
+            tempt: { range: 1.55, time: 2.6, slow: 0.42 },
+            loiter: { x0: 12, x1: 15, y0: 2, y1: 9, time: 5, again: 20, line: 'I\u2019m just looking.' },
+            // the till. Zach: Alex will not ring him up without the address, and Dom loves a coupon. The lines are Claude's.
+            tillPace: 2.3, tillBack: 'Bro. Come back. I\u2019m not done.',
+            tillLines: [{ who: 'ALEX', text: 'Rewards card? What\u2019s the address, bro?' },
+                        { who: 'DOM', text: 'You know my address. You helped me move.' },
+                        { who: 'ALEX', text: 'I can\u2019t ring you up without the address, bro. Store policy.' },
+                        { text: 'ALEX TYPES IT IN. WITH ONE FINGER.', t: 2.8 },
+                        { who: 'ALEX', text: 'And here come the coupons. Every time.' },
+                        { text: 'DOM HANDS OVER 14 COUPONS.', t: 2 },
+                        { who: 'ALEX', text: 'This one expired in March, bro.' },
+                        { who: 'ALEX', text: 'This one is for a different store.' },
+                        { who: 'ALEX', text: 'This one is a picture of a coupon.' },
+                        { who: 'ALEX', text: 'Buy one mayonnaise, get one free. Okay. That one\u2019s real. Respect.' },
+                        { who: 'ALEX', text: 'You saved 40 cents. Your total is all of it.' }],
             cashier: 'No problem, bro.' } },
   dom: { map: 'coney', boss: 'DOM', hp: 665, guns: [], style: 'camper', skill: { turn: 3.8, react: 0.5, err: 0.15, speed: 0.9, dmg: 0.62 },
          home: '1', zone: function (f) { return f.y < 2.6; }, spot: '2', hold: 3.5, face: 0, first: 6, every: 8, rush: 2.3, line: 'BRB, babe is calling',
@@ -856,34 +871,60 @@ function rice(S, pr) { for (var i = 0; i < 4; i++) S.fx.push({ kind: 'puff', x: 
 // whole time and cannot be stopped: if she reaches you, you are married and it is over.
 function errand(S, dt) {
   var E = STORY[S.opts.story].errand, er = S.script.errand, pl = S.fighters[0], k, it, g;
-  er.left -= dt; er.nopeT -= dt; er.idle = (er.idle || 0) + dt;   // idle: how long since something last went in the cart
+  er.left -= dt; er.nopeT -= dt; er.talk = (er.talk || 0) - dt; er.dom = (er.dom || 0) - dt;   /* talk: Alex, a text or a remark is up; dom: one of Dom's own lines is up. A text and a Dom line may share the screen, never three things (Zach) */
+  er.idle = (er.idle || 0) + dt;   // idle: how long since something last went in the cart
   if (er.paT == null) { er.paT = E.pa.first; er.paN = 0; }
   er.sinceMemo = (er.sinceMemo == null ? 99 : er.sinceMemo) + dt; er.sincePa = (er.sincePa == null ? 99 : er.sincePa) + dt;
   // Alex holds his line while one of her texts is up or about to land (Zach)
-  er.paT -= dt; if (er.paT <= 0 && !er.pend && er.sinceMemo >= E.quiet) { er.paT = E.pa.every; er.sincePa = 0; S.events.push({ type: 'pa', who: E.pa.who, text: E.pa.lines[er.paN++ % E.pa.lines.length] }); }
+  er.paT -= dt; if (er.paT <= 0 && !er.pend && !er.tillI && !er.lastSent && er.dom <= 0 && er.talk <= 0 && er.sinceMemo >= E.quiet) { er.paT = E.pa.every; er.sincePa = 0; er.talk = 4.8; S.events.push({ type: 'pa', who: E.pa.who, text: E.pa.lines[er.paN++ % E.pa.lines.length] }); }
   if (er.left <= 0) { S.reason = 'closed'; S.events.push({ type: 'closed' }); endMatch(S, 1); return; }
+  // Temptation (Zach picked it): near a snack that is not on the list he slows right down and thinks about it; hang about
+  // and he takes it. It goes on the list in his own hand, with his excuse.
+  var TP = E.tempt, near = null; er.slow = false;
+  for (k in S.goods) { it = E.items[k]; if (!it.tempt || er.list.indexOf(k) >= 0) continue; if (Math.hypot(S.goods[k].x - pl.x, S.goods[k].y - pl.y) < TP.range) near = k; }
+  if (near) {
+    er.slow = true; if (er.temptK !== near) { er.temptK = near; er.temptT = 0; var quiet = er.talk <= 0 && er.dom <= 0; if (quiet) er.dom = 3; S.events.push({ type: 'tempt', item: near, name: E.items[near].name, text: quiet ? E.items[near].tempt : null }); }
+    er.temptT += dt;
+    if (er.temptT >= TP.time) { g = S.goods[near]; var tx = S.map.props.indexOf(g); if (tx >= 0) S.map.props.splice(tx, 1); delete S.goods[near];
+      er.got[near] = true; er.snuck = er.snuck || {}; er.snuck[near] = true; er.list.push(near); er.temptK = null; er.slow = false; er.dom = 0; er.talk = Math.max(er.talk, 3); S.events.push({ type: 'snuck', item: near, name: E.items[near].name, note: E.items[near].excuse }); }
+  } else er.temptK = null;
+  // Loitering (Zach picked it): stand in the snack aisle with nothing to get there and he explains himself
+  var Lz = E.loiter, inZ = pl.x >= Lz.x0 && pl.x < Lz.x1 && pl.y >= Lz.y0 && pl.y < Lz.y1, need = false;
+  for (k in S.goods) if (er.list.indexOf(k) >= 0 && !er.got[k] && S.goods[k].x >= Lz.x0 - 1.2 && S.goods[k].x < Lz.x1 + 1.2 && S.goods[k].y >= Lz.y0 && S.goods[k].y < Lz.y1) need = true;
+  er.loitCd = (er.loitCd || 0) - dt; er.loitT = inZ && !need ? (er.loitT || 0) + dt : 0;
+  if (er.loitT >= Lz.time && er.loitCd <= 0 && er.talk <= 0 && er.dom <= 0) { er.dom = 3.4; er.loitCd = Lz.again; er.loitT = 0; S.events.push({ type: 'loiter', text: Lz.line }); }
   // near enough to a thing on a shelf: it goes in the cart if it is on the list, and gets a remark if it is not
   for (k in S.goods) {
     g = S.goods[k]; if (Math.hypot(g.x - pl.x, g.y - pl.y) > E.reach) continue; it = E.items[k];
     if (er.list.indexOf(k) >= 0 && !er.got[k]) {
       er.got[k] = true; er.n++; er.idle = 0; var ix = S.map.props.indexOf(g); if (ix >= 0) S.map.props.splice(ix, 1); delete S.goods[k];
-      var th = null; if (it.say) th = it.say; else if (it.veg) { th = E.veg[(er.vegN | 0) % E.veg.length]; er.vegN = (er.vegN | 0) + 1; }
-      S.events.push({ type: 'grab', item: k, name: it.name, n: er.n, think: th, said: !!it.say });
-    } else if (it.decoy && er.nopeT <= 0) { er.nopeT = 4; S.events.push({ type: 'nope', item: k, name: it.name, text: it.decoy }); }
-    else if (!it.decoy && er.nopeT <= 0 && er.list.indexOf(k) < 0) { er.nopeT = 4; S.events.push({ type: 'nope', item: k, name: it.name, text: 'Not on the list. Yet.' }); }
+      var th = null; if (it.say) th = it.say; else if (it.veg && (er.vegN | 0) < E.veg.length) { th = E.veg[er.vegN | 0]; er.vegN = (er.vegN | 0) + 1; }   // each vegetable thought once
+      S.events.push({ type: 'grab', item: k, name: it.name, n: er.n });
+      // his line comes the instant he picks it up and cuts off Alex or a remark; a text stays, with his line under it (Zach)
+      if (th) { var txt = er.sinceMemo < 5; if (!txt) er.talk = 0; er.dom = 4; S.events.push({ type: 'think', text: th, said: !!it.say, cut: !txt }); }
+    } else if (it.decoy && er.nopeT <= 0 && er.talk <= 0 && er.dom <= 0) { er.nopeT = 4; er.talk = 2.6; S.events.push({ type: 'nope', item: k, name: it.name, text: it.decoy }); }
+    else if (!it.decoy && er.nopeT <= 0 && er.talk <= 0 && er.dom <= 0 && er.list.indexOf(k) < 0) { er.nopeT = 4; er.talk = 2.6; S.events.push({ type: 'nope', item: k, name: it.name, text: 'Not on the list. Yet.' }); }
   }
   // the list grows as you go
   // the list grows as you go: her text lands a moment after the thing that set it off
   if (!er.pend && er.addI < E.add.length && er.n >= E.add[er.addI].after) { er.pend = E.add[er.addI++]; er.pendT = E.textDelay; }
   // her texts never land on top of each other (Zach): at least textGap apart, and not over Alex either
-  if (er.pend && (er.pendT -= dt) <= 0 && er.sinceMemo >= E.textGap && er.sincePa >= E.quiet) { er.sinceMemo = 0; var ad = er.pend; er.pend = null; er.list.push(ad.item); S.events.push({ type: 'memo', from: E.from, text: ad.text, item: ad.item, name: E.items[ad.item].name }); }
+  if (er.pend && (er.pendT -= dt) <= 0 && er.talk <= 0 && er.sinceMemo >= E.textGap && er.sincePa >= E.quiet) { er.sinceMemo = 0; er.talk = 5; var ad = er.pend; er.pend = null; var had = !!(er.snuck && er.snuck[ad.item]);
+    if (had) { er.snuck[ad.item] = false; er.n++; } else er.list.push(ad.item);   // he already took it for himself: now it is hers, and it counts
+    S.events.push({ type: 'memo', from: E.from, text: ad.text, item: ad.item, name: E.items[ad.item].name, had: had }); }
   var all = !er.pend && er.addI >= E.add.length && er.list.every(function (q) { return er.got[q]; });
   er.done = all && er.lastSent; er.all = all;
   var b = S.fighters[1], atTill = Math.hypot(b.x - pl.x, b.y - pl.y) < E.till;
   if (all && atTill) {
-    if (!er.lastSent) { er.lastSent = true; er.sinceMemo = 0; er.list.push(E.last.item); S.events.push({ type: 'memo', from: E.from, text: E.last.text, item: E.last.item, name: E.items[E.last.item].name, last: true }); }
-    else { S.events.push({ type: 'checkout', text: E.cashier, left: er.left }); endMatch(S, 0); }
-  }
+    if (!er.lastSent) { if (er.talk > 0) return; er.lastSent = true; er.sinceMemo = 0; er.talk = 5; er.tillT = 5; er.list.push(E.last.item); S.events.push({ type: 'memo', from: E.from, text: E.last.text, item: E.last.item, name: E.items[E.last.item].name, last: true }); }
+    else {   // the till takes as long as Alex wants it to (Zach picked it): one line at a time while the clock runs, and only while you stand there
+      var TL = E.tillLines; er.tillI = er.tillI || 0; er.tillT = (er.tillT == null ? 0.4 : er.tillT) - dt; er.tillAway = false;
+      if (er.tillT <= 0) {
+        if (er.tillI >= TL.length) { S.events.push({ type: 'checkout', text: E.cashier, left: er.left }); endMatch(S, 0); return; }
+        var ln = TL[er.tillI++]; er.tillT = ln.t || E.tillPace; S.events.push({ type: 'till', who: ln.who || null, text: ln.text, i: er.tillI, of: TL.length });
+      }
+    }
+  } else if (er.tillI && er.tillI < E.tillLines.length + 1 && !er.tillAway) { er.tillAway = true; er.tillT = 1.2; S.events.push({ type: 'till', who: 'ALEX', text: E.tillBack, away: true }); }
 }
 function wedding(S, dt) {
   var sc = S.script, W = STORY[S.opts.story].wedding, pl = S.fighters[0], o = S.opts, i;
@@ -1232,7 +1273,7 @@ function step(S, dt, input) {
     // S.freeze (a text is on screen): nobody shoots, bots stand where they are, the player can still move and look
     if (S.freeze) c = f.isBot ? CTRL0 : { fwd: c.fwd, strafe: c.strafe, turn: c.turn, fire: false, sw: null };
     if (S.script && S.script.wed === 'scene') c = CTRL0;   // the cutscene: nobody moves
-    if (S.script && S.script.errand) { if (f.id === 0) { if (c.fire || c.sw) c = { fwd: c.fwd, strafe: c.strafe, turn: c.turn, fire: false, sw: null }; } else c = CTRL0; }   // shopping: nobody has a gun, the cashier stays at the till
+    if (S.script && S.script.errand) { if (f.id === 0) { var slw = S.script.errand.slow ? STORY[S.opts.story].errand.tempt.slow : 1; if (c.fire || c.sw || slw < 1) c = { fwd: (c.fwd || 0) * slw, strafe: (c.strafe || 0) * slw, turn: c.turn, fire: false, sw: null }; } else c = CTRL0; }   // shopping: nobody has a gun, the cashier stays at the till
     if (!f.isBot && S.script && S.script.state === 'feast') c = CTRL0;   // the camera is on the boss while he changes: the player waits
     f.ang += c.turn || 0;
     if (f.ang > Math.PI) f.ang -= TAU; else if (f.ang < -Math.PI) f.ang += TAU;
