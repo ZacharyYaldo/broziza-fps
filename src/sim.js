@@ -689,7 +689,7 @@ var STORY = {
   // errand: start = what is on the list at the door; add = texts that put one more thing on it once you have picked up
   // `after` things; last = the one she remembers when you reach the till with everything; decoys can be looked at, never taken.
   groc: { map: 'store', boss: 'ALEX', hp: 100, guns: [], style: 'camper', skill: { turn: 3, react: 9, err: 0.5, speed: 0, dmg: 0 },
-          errand: { time: 150, reach: 0.85, till: 1.5, textDelay: 1.3, textGap: 8, quiet: 5, hintAfter: 10, from: 'BABE',
+          errand: { time: 150, reach: 0.85, till: 1.5, textDelay: 2.6, tillClock: 0.5, textGap: 8, quiet: 5, hintAfter: 10, from: 'BABE',
             items: {
               mayo:    { name: 'MAYONNAISE', x: 4.14, y: 3.5 },
               eggs:    { name: 'EGGS', x: 9.5, y: 1.14 },
@@ -917,7 +917,8 @@ function errand(S, dt) {
   var b = S.fighters[1], atTill = Math.hypot(b.x - pl.x, b.y - pl.y) < E.till;
   if (all && atTill) {
     if (!er.lastSent) { if (er.talk > 0) return; er.lastSent = true; er.sinceMemo = 0; er.talk = 5; er.tillT = 5; er.list.push(E.last.item); S.events.push({ type: 'memo', from: E.from, text: E.last.text, item: E.last.item, name: E.items[E.last.item].name, last: true }); }
-    else {   // the till takes as long as Alex wants it to (Zach picked it): one line at a time while the clock runs, and only while you stand there
+    else { er.left += dt * (1 - E.tillClock);   // the store clock runs at half speed while he rings you up (Zach), with nothing on screen saying so
+      // the till takes as long as Alex wants it to (Zach picked it): one line at a time while the clock runs, and only while you stand there
       var TL = E.tillLines; er.tillI = er.tillI || 0; er.tillT = (er.tillT == null ? 0.4 : er.tillT) - dt; er.tillAway = false;
       if (er.tillT <= 0) {
         if (er.tillI >= TL.length) { S.events.push({ type: 'checkout', text: E.cashier, left: er.left }); endMatch(S, 0); return; }
