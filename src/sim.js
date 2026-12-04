@@ -907,9 +907,12 @@ function errand(S, dt) {
   }
   // the list grows as you go
   // the list grows as you go: her text lands a moment after the thing that set it off
-  if (!er.pend && er.addI < E.add.length && er.n >= E.add[er.addI].after) { er.pend = E.add[er.addI++]; er.pendT = E.textDelay; }
+  // Zach: he was left standing with an empty list waiting for her. The next text is also set off when one thing or none is left
+  // to get, and with nothing left it only waits for her last text to clear, not the full gap.
+  var rem = 0; for (k = 0; k < er.list.length; k++) if (!er.got[er.list[k]]) rem++;
+  if (!er.pend && er.addI < E.add.length && (er.n >= E.add[er.addI].after || rem <= 1)) { er.pend = E.add[er.addI++]; er.pendT = rem ? E.textDelay : E.textDelay / 2; }
   // her texts never land on top of each other (Zach): at least textGap apart, and not over Alex either
-  if (er.pend && (er.pendT -= dt) <= 0 && er.talk <= 0 && er.sinceMemo >= E.textGap && er.sincePa >= E.quiet) { er.sinceMemo = 0; er.talk = 5; var ad = er.pend; er.pend = null; var had = !!(er.snuck && er.snuck[ad.item]);
+  if (er.pend && (er.pendT -= dt) <= 0 && er.talk <= 0 && er.sinceMemo >= (rem ? E.textGap : E.quiet) && (!rem || er.sincePa >= E.quiet)) { er.sinceMemo = 0; er.talk = 5; var ad = er.pend; er.pend = null; var had = !!(er.snuck && er.snuck[ad.item]);
     if (had) { er.snuck[ad.item] = false; er.n++; } else er.list.push(ad.item);   // he already took it for himself: now it is hers, and it counts
     S.events.push({ type: 'memo', from: E.from, text: ad.text, item: ad.item, name: E.items[ad.item].name, had: had }); }
   var all = !er.pend && er.addI >= E.add.length && er.list.every(function (q) { return er.got[q]; });
