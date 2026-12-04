@@ -84,6 +84,30 @@ var MAPS = {
   // Zach: boxes and the washer must stop bullets, so they are full walls here (C, X), not low props.
   // Walls: K kitchen cabinets, F fridge, V the TV wall, E bedroom wallpaper, A bathroom tile, % bare basement concrete.
   // Furniture you can shoot over: k kitchen counter, u couch, e bed, n sink, t toilet, y bathtub.
+  // The grocery store (hidden chapter). Shelves run north to south in five rows with aisles between; the coolers are the
+  // whole back wall; three checkout counters at the front. tex: this map dresses the plain wall codes as store walls
+  // (the numbers are places in the art's wall list): T C D K are four kinds of shelf, F the coolers, X the shop front.
+  store: {
+    name: 'THE GROCERY STORE',
+    tex: { 1: 30, 3: 31, 4: 32, 6: 33, 9: 34, 11: 39, 7: 35, 8: 37, 10: 38, 14: 36 },   // T C D K E: condiments, bakery, snacks, dry goods, produce   // F W A: three pairs of cooler doors, so the back wall is not one door repeated
+    rows: [
+      '#FWAFWAFWAFWAFWAFWAFWA#',
+      '#.....................#',
+      '#..T...C...D...K...E..#',
+      '#..T...C...D...K...E..#',
+      '#..T...C...D...K...E..#',
+      '#..T...C...D...K...E..#',
+      '#..T...C...D...K...E..#',
+      '#..T...C...D...K...E..#',
+      '#..T...C...D...K...E..#',
+      '#.....................#',
+      '#.....................#',
+      '#..cc.cc.cc...........#',
+      '#....B................#',
+      '#..........S..........#',
+      '#XXXXXXXXXXXXXXXXXXXXX#'
+    ]
+  },
   house: {
     name: 'DOM\u2019S NEW HOUSE',
     rows: [
@@ -169,7 +193,7 @@ function loadMap(key) {
     }
   }
   if (boss && !marks['1']) marks['1'] = boss;   // mark 1 is the boss's home unless the map says otherwise
-  return { key: key, name: def.name, w: w, h: h, grid: grid, spawns: spawns, picks: picks, props: props, marks: marks, boss: boss };
+  return { key: key, name: def.name, w: w, h: h, grid: grid, spawns: spawns, picks: picks, props: props, marks: marks, boss: boss, tex: def.tex || null };
 }
 function solid(map, x, y) {
   var ix = x | 0, iy = y | 0;
@@ -321,6 +345,11 @@ function newMatch(opts) {
     P0.x = S.map.spawns[0].x; P0.y = S.map.spawns[0].y; B1.x = S.map.boss.x; B1.y = S.map.boss.y;
     P0.ang = Math.atan2(B1.y - P0.y, B1.x - P0.x); B1.ang = Math.atan2(P0.y - B1.y, P0.x - B1.x);
     B1.hp = B1.maxHp = story.hp; (story.guns || []).forEach(function (w) { B1.has[w] = true; if (WEAPONS[w].ammo) B1.ammo[WEAPONS[w].ammo] = 9999; });
+    if (story.errand) {   // no fight: the other one is the cashier, the things are on the shelves, the clock is the store closing
+      var E = story.errand, sc0 = S.script; B1.invuln = true; B1.npc = true; B1.ang = Math.PI / 2; P0.ang = -Math.PI / 2;
+      sc0.errand = { list: E.start.slice(), got: {}, n: 0, addI: 0, lastSent: false, left: E.time, nopeT: 0, done: false };
+      S.goods = {}; for (var gk in E.items) { var gi = E.items[gk], gp = { kind: 'g_' + gk, x: gi.x, y: gi.y, s: 0.36, z: 0.3, bob: true, key: gk }; S.goods[gk] = gp; S.map.props.push(gp); }
+    }
   }
   return S;
 }
@@ -654,6 +683,51 @@ function botThink(S, f, dt) {
 //   every/first: timer trigger (seconds of fighting between trips)   or   hpAt: [0.75, 0.4] health triggers
 //   rush: how much faster he moves on the way to his spot
 var STORY = {
+  // The hidden chapter (Zach): not a shooter. Dom has to pick up groceries from a checklist in a store with aisles; the
+  // items are on the shelves; the list keeps growing ("oh you forgot this", "oh I need this"). Zach's: that. Claude's:
+  // every item, line, number, the clock, the cashier and the last-second toilet paper.
+  // errand: start = what is on the list at the door; add = texts that put one more thing on it once you have picked up
+  // `after` things; last = the one she remembers when you reach the till with everything; decoys can be looked at, never taken.
+  groc: { map: 'store', boss: 'ALEX', hp: 100, guns: [], style: 'camper', skill: { turn: 3, react: 9, err: 0.5, speed: 0, dmg: 0 },
+          errand: { time: 150, reach: 0.85, till: 1.5, textDelay: 1.3, textGap: 8, quiet: 5, hintAfter: 10, from: 'BABE',
+            items: {
+              mayo:    { name: 'MAYONNAISE', x: 4.14, y: 3.5 },
+              eggs:    { name: 'EGGS', x: 9.5, y: 1.14 },
+              milk:    { name: 'MILK', x: 13.5, y: 1.14 },
+              bread:   { name: 'BREAD', x: 6.86, y: 6.5 },
+              oat:     { name: 'OAT MILK (THE BARISTA ONE)', x: 17.5, y: 1.14 },
+              chips:   { name: 'CHIPS', x: 12.14, y: 4.5 },
+              broc:    { name: 'BROCCOLI', x: 18.86, y: 4.5, veg: true, say: 'Yuck. I\u2019m not eating this shit.' },   // Zach's line, said out loud
+              avo:     { name: 'AVOCADOS', x: 20.14, y: 7.5, veg: true },
+              mayo2:   { name: 'BACKUP MAYONNAISE', x: 14.86, y: 2.5 },
+              spin:    { name: 'SPINACH', x: 18.86, y: 7.5, veg: true },
+              ice:     { name: 'ICE CREAM', x: 2.5, y: 1.14 },
+              tp:      { name: 'TOILET PAPER', x: 20.14, y: 2.5 },
+              mustard: { name: 'MUSTARD', x: 4.14, y: 5.5, decoy: 'That is mustard. She said mayonnaise.' },
+              light:   { name: 'LIGHT MAYONNAISE', x: 4.14, y: 2.5, decoy: 'Light mayonnaise. She will know.' },
+              almond:  { name: 'ALMOND MILK', x: 15.5, y: 1.14, decoy: 'That is almond. She said oat. The barista one.' },
+              soy:     { name: 'SOY MILK', x: 11.5, y: 1.14, decoy: 'Soy. Not oat. Focus.' },
+              kale:    { name: 'KALE', x: 20.14, y: 5.5, decoy: 'Nobody asked for kale. Thank God.' },
+              oatmeal: { name: 'PLAIN OATMEAL', x: 8.14, y: 3.5, decoy: 'Not on the list. Put it back.' },
+              cakes:   { name: 'RICE CAKES', x: 16.14, y: 6.5, decoy: 'Not on the list. Put it back.' } },
+            start: ['mayo', 'eggs', 'milk', 'bread'],
+            add: [{ after: 1, item: 'oat', text: 'Can you grab oat milk too? The barista one.' },
+                  { after: 2, item: 'chips', text: 'Oh, and chips please!' },
+                  { after: 3, item: 'broc', text: 'Get broccoli. It\u2019s for you. Doctor\u2019s orders.' },
+                  { after: 5, item: 'avo', text: 'Also avocados. Ripe. But not too ripe.' },
+                  { after: 6, item: 'mayo2', text: 'Maybe a second mayonnaise, just in case?' },
+                  { after: 8, item: 'spin', text: 'And spinach, for your diet.' },
+                  { after: 9, item: 'ice', text: 'Ice cream too! For movie night.' }],
+            last: { item: 'tp', text: 'Wait. Did you get toilet paper? I don\u2019t want you using the towel again.' },
+            // what goes through his head every time a vegetable lands in the cart (Zach asked for these; the lines are Claude's)
+            veg: ['Careful, Heavy D. Your body does not know what this is.',
+                  'Is there a deep fried one? Check for a deep fried one.'],
+            // Alex on the store speakers, every so often (Zach: he should be trash talking him while he shops)
+            pa: { first: 9, every: 15, who: 'ALEX',
+                  lines: ['Attention shoppers. Dom is in the candy aisle. Again.', 'Bro. It\u2019s four things.', 'Want me to call Babe for you?', 'Clean up in aisle three. It\u2019s Dom\u2019s dignity.',
+                          'What\u2019s the address, bro? Of the bread?',
+                          'The snacks are in aisle three. You knew that.'] },
+            cashier: 'No problem, bro.' } },
   dom: { map: 'coney', boss: 'DOM', hp: 665, guns: [], style: 'camper', skill: { turn: 3.8, react: 0.5, err: 0.15, speed: 0.9, dmg: 0.62 },
          home: '1', zone: function (f) { return f.y < 2.6; }, spot: '2', hold: 3.5, face: 0, first: 6, every: 8, rush: 2.3, line: 'BRB, babe is calling',
          // snack: at these health marks he walks to the fridge, eats for a moment and gets health back; hits do not stop him.
@@ -780,6 +854,37 @@ function rice(S, pr) { for (var i = 0; i < 4; i++) S.fx.push({ kind: 'puff', x: 
 // stairs, Dom's line, the three line up, a poof, and they are in tuxedos), then you have to last until she leaves. The three
 // throw bouquets that hurt; shoot one and he is down for a few seconds, nobody dies. The bride walks straight at you the
 // whole time and cannot be stopped: if she reaches you, you are married and it is over.
+function errand(S, dt) {
+  var E = STORY[S.opts.story].errand, er = S.script.errand, pl = S.fighters[0], k, it, g;
+  er.left -= dt; er.nopeT -= dt; er.idle = (er.idle || 0) + dt;   // idle: how long since something last went in the cart
+  if (er.paT == null) { er.paT = E.pa.first; er.paN = 0; }
+  er.sinceMemo = (er.sinceMemo == null ? 99 : er.sinceMemo) + dt; er.sincePa = (er.sincePa == null ? 99 : er.sincePa) + dt;
+  // Alex holds his line while one of her texts is up or about to land (Zach)
+  er.paT -= dt; if (er.paT <= 0 && !er.pend && er.sinceMemo >= E.quiet) { er.paT = E.pa.every; er.sincePa = 0; S.events.push({ type: 'pa', who: E.pa.who, text: E.pa.lines[er.paN++ % E.pa.lines.length] }); }
+  if (er.left <= 0) { S.reason = 'closed'; S.events.push({ type: 'closed' }); endMatch(S, 1); return; }
+  // near enough to a thing on a shelf: it goes in the cart if it is on the list, and gets a remark if it is not
+  for (k in S.goods) {
+    g = S.goods[k]; if (Math.hypot(g.x - pl.x, g.y - pl.y) > E.reach) continue; it = E.items[k];
+    if (er.list.indexOf(k) >= 0 && !er.got[k]) {
+      er.got[k] = true; er.n++; er.idle = 0; var ix = S.map.props.indexOf(g); if (ix >= 0) S.map.props.splice(ix, 1); delete S.goods[k];
+      var th = null; if (it.say) th = it.say; else if (it.veg) { th = E.veg[(er.vegN | 0) % E.veg.length]; er.vegN = (er.vegN | 0) + 1; }
+      S.events.push({ type: 'grab', item: k, name: it.name, n: er.n, think: th, said: !!it.say });
+    } else if (it.decoy && er.nopeT <= 0) { er.nopeT = 4; S.events.push({ type: 'nope', item: k, name: it.name, text: it.decoy }); }
+    else if (!it.decoy && er.nopeT <= 0 && er.list.indexOf(k) < 0) { er.nopeT = 4; S.events.push({ type: 'nope', item: k, name: it.name, text: 'Not on the list. Yet.' }); }
+  }
+  // the list grows as you go
+  // the list grows as you go: her text lands a moment after the thing that set it off
+  if (!er.pend && er.addI < E.add.length && er.n >= E.add[er.addI].after) { er.pend = E.add[er.addI++]; er.pendT = E.textDelay; }
+  // her texts never land on top of each other (Zach): at least textGap apart, and not over Alex either
+  if (er.pend && (er.pendT -= dt) <= 0 && er.sinceMemo >= E.textGap && er.sincePa >= E.quiet) { er.sinceMemo = 0; var ad = er.pend; er.pend = null; er.list.push(ad.item); S.events.push({ type: 'memo', from: E.from, text: ad.text, item: ad.item, name: E.items[ad.item].name }); }
+  var all = !er.pend && er.addI >= E.add.length && er.list.every(function (q) { return er.got[q]; });
+  er.done = all && er.lastSent; er.all = all;
+  var b = S.fighters[1], atTill = Math.hypot(b.x - pl.x, b.y - pl.y) < E.till;
+  if (all && atTill) {
+    if (!er.lastSent) { er.lastSent = true; er.sinceMemo = 0; er.list.push(E.last.item); S.events.push({ type: 'memo', from: E.from, text: E.last.text, item: E.last.item, name: E.items[E.last.item].name, last: true }); }
+    else { S.events.push({ type: 'checkout', text: E.cashier, left: er.left }); endMatch(S, 0); }
+  }
+}
 function wedding(S, dt) {
   var sc = S.script, W = STORY[S.opts.story].wedding, pl = S.fighters[0], o = S.opts, i;
   sc.wedT -= dt;
@@ -835,6 +940,7 @@ function walkTo(S, f, c, goal, dt, turnTo) {
   return false;
 }
 function bossThink(S, f, dt) {
+  if (f.npc) return CTRL0;   // the cashier just stands at the till
   var def = STORY[S.opts.story], sc = S.script, M = S.map.marks, c, pl = S.fighters[0];
   f.rush = 1;
   if (sc.state === 'feast') {   // between parts: dash to the food, eat it, grow
@@ -1113,6 +1219,7 @@ function step(S, dt, input) {
   var i, f;
   if (S.script && S.script.nextT > 0) { S.script.nextT -= dt; if (S.script.nextT <= 0) nextBoss(S); }
   if (S.script && S.script.wed) { wedding(S, dt); if (S.over) return; }
+  if (S.script && S.script.errand) { errand(S, dt); if (S.over) return; }
   for (i = 0; i < S.fighters.length; i++) {
     f = S.fighters[i];
     if (f.blindT > 0) f.blindT -= dt;
@@ -1125,6 +1232,7 @@ function step(S, dt, input) {
     // S.freeze (a text is on screen): nobody shoots, bots stand where they are, the player can still move and look
     if (S.freeze) c = f.isBot ? CTRL0 : { fwd: c.fwd, strafe: c.strafe, turn: c.turn, fire: false, sw: null };
     if (S.script && S.script.wed === 'scene') c = CTRL0;   // the cutscene: nobody moves
+    if (S.script && S.script.errand) { if (f.id === 0) { if (c.fire || c.sw) c = { fwd: c.fwd, strafe: c.strafe, turn: c.turn, fire: false, sw: null }; } else c = CTRL0; }   // shopping: nobody has a gun, the cashier stays at the till
     if (!f.isBot && S.script && S.script.state === 'feast') c = CTRL0;   // the camera is on the boss while he changes: the player waits
     f.ang += c.turn || 0;
     if (f.ang > Math.PI) f.ang -= TAU; else if (f.ang < -Math.PI) f.ang += TAU;
