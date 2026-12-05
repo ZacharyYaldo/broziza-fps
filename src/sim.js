@@ -465,7 +465,7 @@ function fire(S, f) {
   if (W.ammo) f.ammo[W.ammo]--;
   S.events.push({ type: 'shot', id: f.id, weapon: f.weapon, x: f.x, y: f.y });
   var scale = f.isBot ? DIFF[S.opts.difficulty].dmg : 1;
-  var bdef = f.boss && STORY[S.opts.story], blastPer = bdef && bdef.blast && W.pellets > 1 ? (bdef.blast[0] + Math.floor(S.rnd() * (bdef.blast[1] - bdef.blast[0] + 1))) / W.pellets : 0;   // a whole number from the range, shared out if (blastPer) f.carry = 0;
+  var bdef = f.boss && STORY[S.opts.story], bl = bdef && ((S.script && S.script.p2 && bdef.phase2 && bdef.phase2.blast) || bdef.blast), blastPer = bl && W.pellets > 1 ? (bl[0] + Math.floor(S.rnd() * (bl[1] - bl[0] + 1))) / W.pellets : 0;   // a whole number from the range, shared out if (blastPer) f.carry = 0;
   if (W.proj) {
     if (W.proj === 'bouquet') { S.projectiles.push({ kind: 'bouquet', owner: f.id, x: f.x + Math.cos(f.ang) * 0.3, y: f.y + Math.sin(f.ang) * 0.3, dx: Math.cos(f.ang), dy: Math.sin(f.ang), t: 0, scale: scale }); return; }
     if (W.proj === 'baby') {   // one from each hand, side by side
@@ -743,7 +743,7 @@ var STORY = {
                         { who: 'ALEX', text: 'Buy one mayonnaise, get one free. Okay. That one\u2019s real. Respect.' },
                         { who: 'ALEX', text: 'You saved 40 cents. Your total is all of it.' }],
             cashier: 'No problem, bro.' } },
-  dom: { map: 'coney', boss: 'DOM', hp: 665, guns: [], style: 'camper', skill: { turn: 3.8, react: 0.5, err: 0.15, speed: 0.9, dmg: 0.62 },
+  dom: { map: 'coney', boss: 'DOM', hp: 665, guns: [], style: 'camper', skill: { turn: 3.8, react: 0.5, err: 0.15, speed: 0.9, dmg: 0.558 },   /* build 135 (Zach): every part 1 boss hits 10% softer; part 2 untouched */
          home: '1', zone: function (f) { return f.y < 2.6; }, spot: '2', hold: 3.5, face: 0, first: 6, every: 8, rush: 2.3, line: 'BRB, babe is calling',
          // snack: at these health marks he walks to the fridge, eats for a moment and gets health back; hits do not stop him.
          // gap: never within this many seconds of a phone call, before or after
@@ -763,7 +763,7 @@ var STORY = {
   // he looks hurts him but does not stop him: the only way out is to drop him before the third listing.
   // Once, on the trip right after his first listing, he checks the Pokemon Sitting Cuties plushy drop instead.
   // That one rules nothing out; it is a free opening.
-  alex: { map: 'moving', boss: 'ALEX', hp: 500, guns: [], style: 'sniper', skill: { turn: 3.8, react: 0.55, err: 0.18, speed: 0.9, dmg: 0.5 },
+  alex: { map: 'moving', boss: 'ALEX', hp: 500, guns: [], style: 'sniper', skill: { turn: 3.8, react: 0.55, err: 0.18, speed: 0.9, dmg: 0.45 },
           search: { spots: ['2', '3'], first: 6, every: 10, time: 3.5, need: 3, rush: 2.1, line: 'What\u2019s the address, bro?', plush: 2.5 },
           // part 2 (Zach): his Sitting Cuties order comes in, and they sent far too many. A parcel lands in the middle of the
           // house (mark 4); he dashes to it and tears it open, plushies fly out all over the house, and he comes out of it
@@ -781,7 +781,7 @@ var STORY = {
   // the shutter goes, you photobomb it: the picture is of you and the room does not count. Five rooms in the album and you lose.
   // blast (Zach): a full shotgun blast from him does 11 to 15 in total (was 12 to 17; he asked for both parts about 10% weaker,
   // health too: 405 and 342, were 450 and 380); cd: one blast every 0.9 s.
-  andrew: { map: 'house', boss: 'ANDREW', hp: 405, guns: ['shotgun'], style: 'rusher', blast: [11, 15], cd: 0.9, skill: { turn: 3.4, react: 0.65, err: 0.2, speed: 1.08, dmg: 0.32 },
+  andrew: { map: 'house', boss: 'ANDREW', hp: 405, guns: ['shotgun'], style: 'rusher', blast: [10, 13], cd: 0.9, skill: { turn: 3.4, react: 0.65, err: 0.2, speed: 1.08, dmg: 0.288 },
             photo: { first: 3, every: 5, after: { bomb: 4 }, frame: 2.6, rush: 2.0, bombDist: 6, bombAng: 0.5, bombLine: 'Bro. Move.',
                      rooms: [{ mark: '2', name: 'Kitchen', face: 0.6 }, { mark: '3', name: 'Living room', face: Math.PI / 2 }, { mark: '4', name: 'Bedroom', face: 2.55 },
                              { mark: '5', name: 'Bathroom', face: 0 }, { mark: '6', name: 'Basement', face: -2.8 }] },
@@ -793,7 +793,7 @@ var STORY = {
             // shades (Zach): pixel sunglasses come down slowly onto his face while he changes, and stay on for part 2
             phase2: { kind: 'flash', prop: 'cambag', propSize: 0.6, spot: '7', rush: 2.4, eat: 3.4, bites: [0.5, 1.0, 1.5, 2.0], shades: 2.9, line: 'Hold on, I got my thumb in that one.',
                       title: 'FLASH ANDREW', size: 1, hp: 342, guns: ['shotgun'], style: 'rusher',
-                      def: { cd: 0.85, skill: { turn: 3.6, react: 0.6, err: 0.2, speed: 1.15, dmg: 0.32 },   // cd: back to the normal trigger in part 2 (Zach)
+                      blast: [11, 15], def: { cd: 0.85, skill: { turn: 3.6, react: 0.6, err: 0.2, speed: 1.15, dmg: 0.32 },   // cd: back to the normal trigger in part 2 (Zach)
                              groceries: { kind: 'trip', first: 6, every: 14, max: 1, hold: 2.6, pre: 'Hold on, I\u2019m booking a trip to ',
                                           places: ['Toledo', 'a Buc-ee\u2019s in Tennessee', 'the Mall of America', 'the Wisconsin Dells', 'Frankenmuth', 'Hell, Michigan', 'Sandusky', 'Branson, Missouri',
                                                    'the world\u2019s largest ball of twine', 'a Cracker Barrel off I-75', 'Dollywood', 'Windsor', 'Fort Wayne', 'the Corn Palace', 'Cleveland', 'Reno'] },
@@ -804,7 +804,7 @@ var STORY = {
   // chapter 4. Ivan has rockets and nothing else. He works three posts in turn: the pickup window, the side door and the
   // menu boards. At a post he walks back and forth between cover and a firing spot. Rockets that land next to a menu
   // board knock it down, so the cover in the lot (his and yours) runs out. Running between posts he does not shoot.
-  ivan: { map: 'drivethru', boss: 'IVAN', hp: 600, guns: ['rocket'], style: 'camper', cd: 1.7, skill: { turn: 3.6, react: 0.6, err: 0.16, speed: 1.0, dmg: 0.5 },
+  ivan: { map: 'drivethru', boss: 'IVAN', hp: 600, guns: ['rocket'], style: 'camper', cd: 1.7, skill: { turn: 3.6, react: 0.6, err: 0.16, speed: 1.0, dmg: 0.45 },
           // gta (Zach): every so often he runs to his laptop and plays GTA 6 for a few seconds. He does not shoot, and hits do not stop him.
           gta: { first: 14, every: 15, hold: 1.25, rush: 1.9, spot: '8', face: 0, line: 'GTA6 is so much better bro' },
           stations: { stay: 10, rush: 1.9, hold: [0.5, 1.3], blind: 1.2, blindRange: 14, line: 'Dairy Queen?',
@@ -822,11 +822,11 @@ var STORY = {
   // Zach's reply, then carries on. Words are Zach's.
   zach: { map: 'basement', reply: 'I\u2019m good bro.', gap: 2.3,
           gauntlet: [
-            { boss: 'ALEX', hp: 242, guns: [], style: 'sniper', skill: { turn: 3.8, react: 0.55, err: 0.18, speed: 0.95, dmg: 0.45 },
+            { boss: 'ALEX', hp: 242, guns: [], style: 'sniper', skill: { turn: 3.8, react: 0.55, err: 0.18, speed: 0.95, dmg: 0.405 },
               text: 'Bro, my cousin\u2019s friend saw you in the picture from Dom\u2019s. She asked if you were single. Want me to give her your number?' },
-            { boss: 'DOM', hp: 286, guns: ['shotgun'], style: 'rusher', skill: { turn: 3.8, react: 0.55, err: 0.17, speed: 1.1, dmg: 0.3 },
+            { boss: 'DOM', hp: 286, guns: ['shotgun'], style: 'rusher', skill: { turn: 3.8, react: 0.55, err: 0.17, speed: 1.1, dmg: 0.27 },
               text: 'Babe\u2019s friend is upstairs. Come grab a plate, I\u2019ll introduce you.' },
-            { boss: 'IVAN', hp: 330, guns: ['rocket', 'smg'], style: 'wildcard', skill: { turn: 3.8, react: 0.55, err: 0.16, speed: 1.4, dmg: 0.3 },
+            { boss: 'IVAN', hp: 330, guns: ['rocket', 'smg'], style: 'wildcard', skill: { turn: 3.8, react: 0.55, err: 0.16, speed: 1.4, dmg: 0.27 },
               text: 'That girl I told you about is coming to Dairy Queen at 8. You in?' }],
           // part 2. Zach's: the cutscene, tuxedos after a poof, bouquets that hurt, last 45 s, four to escape (the three and the
           // bride). Claude's: every number here, the bride's rules, and that she heals you to full first.
